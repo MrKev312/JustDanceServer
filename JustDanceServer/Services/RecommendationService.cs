@@ -182,8 +182,7 @@ public sealed class RecommendationService(
     {
         if (!string.IsNullOrWhiteSpace(source.Artist) && string.Equals(candidate.Artist, source.Artist, StringComparison.OrdinalIgnoreCase))
             return 0;
-        if ((source.OriginalJDVersion > 0 && candidate.OriginalJDVersion == source.OriginalJDVersion)
-            || candidate.Tags.Intersect(source.Tags, StringComparer.OrdinalIgnoreCase).Any())
+        if (candidate.TagIds.Select(tag => tag.TagGuid).Intersect(source.TagIds.Select(tag => tag.TagGuid)).Any())
             return 1;
         return 2;
     }

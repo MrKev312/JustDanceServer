@@ -15,6 +15,42 @@ namespace JustDanceServer.Tests.Services;
 
 public sealed class SharedMenuTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TagSelectorsUseOnlyTheGuidTaxonomy(bool selectByGuid)
+    {
+        await using DiscoveryTestContext test = new();
+        LocalizedStringService text = await SharedLocalizationTests.CreateAsync();
+        Guid tagId = StableContentId.Create("genre:Pop");
+        Guid alpha = StableContentId.Create("Alpha");
+        Guid beta = StableContentId.Create("Beta");
+        var maps = test.Maps.Object.Maps;
+        maps[alpha] = maps[alpha] with
+        {
+            Song = maps[alpha].Song with
+            {
+                TagIds = [new GuidTag(new Tag { TagGuid = tagId, TagName = "Pop", Category = "musicalGenre", LocId = new LocalizedString(0, "Pop") })]
+            }
+        };
+        maps[beta] = maps[beta] with { Song = maps[beta].Song with { Tags = ["Pop", tagId.ToString()] } };
+        MenuRowDefinition row = new()
+        {
+            Key = "genre",
+            TitleKey = "discovery.for-you",
+            Source = MenuRowSource.Tag,
+            Tag = selectByGuid ? tagId.ToString() : "Pop"
+        };
+        MenuDefinitionService definitions = await LoadAsync(
+            [new() { Key = "test", Surfaces = ["jdnext-activity"], Rows = [row] }], test, text);
+        MenuService menus = new(definitions, test.Recommendations, test.Maps.Object, EmptyPlaylists().Object, text, test.Clock);
+
+        MenuRow selected = Assert.Single(await menus.GetRowsAsync("jdnext-activity", test.Request()));
+
+        Assert.Equal(["Alpha"], selected.MapNames);
+        Assert.Null(selected.Policy);
+    }
+
     [Fact]
     public async Task OneDefinitionSelectsTheSameMapsOnBothFamiliesWithoutMutatingTheBaseline()
     {
@@ -31,6 +67,7 @@ public sealed class SharedMenuTests
         IReadOnlyList<MenuRow> second = await menus.GetRowsAsync("jdu-playlists", test.Request());
         IReadOnlyList<MenuRow> other = await menus.GetRowsAsync("jdnext-activity", test.Request() with { ProfileId = test.OtherPlayer });
         Assert.Equal(first[0].Id, second[0].Id);
+        Assert.Equal(RecommendationPolicy.Favorites, first[0].Policy);
         Assert.Equal(first[0].MapNames, second[0].MapNames);
         Assert.Equal("Titre canadien", first[0].Title);
         Assert.Equal(["Beta"], other[0].MapNames);

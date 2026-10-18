@@ -6,12 +6,14 @@ namespace JustDanceServer.Controllers.prod_next.just_dance.com.playlistdb.v2.pla
 
 [ApiController]
 [Route("playlistdb/v2/playlistdb/formatVersion/v0")]
-public class PlaylistDBController(IPlaylistService playlistService) : ControllerBase
+public class PlaylistDBController(IJdNextDiscoveryService discovery, ISessionManager sessions) : ControllerBase
 {
     [HttpGet]
-    public IActionResult GetFormatVersion()
+    public async Task<IActionResult> GetFormatVersion()
     {
         string platform = ClientPlatform.FromRequest(Request);
-        return Ok(playlistService.GetPlaylistDB(platform));
+        PlayerRequestContext context = PlayerRequestContextResolver.FromRequest(Request, sessions);
+        Response.Headers.CacheControl = "private, no-store";
+        return Ok(await discovery.GetPlaylistDBAsync(platform, context.ProfileId));
     }
 }

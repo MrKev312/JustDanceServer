@@ -51,13 +51,9 @@ public class ActivityPageControllerTests
             CategoryModifiers = [new PositionModifier("carousel", categoryId, 0)]
         };
 
-        Mock<IActivityPageService> activityPageService = new();
-        activityPageService.Setup(service => service.ActivityPage).Returns(activityPage);
-
-        Mock<IMenuService> menus = new();
-        menus.Setup(value => value.GetRowsAsync(It.IsAny<string>(), It.IsAny<PlayerRequestContext>())).ReturnsAsync([]);
-        ActivityPageController controller = new(activityPageService.Object, menus.Object,
-            Mock.Of<ISessionManager>(), Mock.Of<IMapService>())
+        Mock<IJdNextDiscoveryService> discovery = new();
+        discovery.Setup(service => service.GetActivityPageAsync(It.IsAny<PlayerRequestContext>())).ReturnsAsync(activityPage);
+        ActivityPageController controller = new(discovery.Object, Mock.Of<ISessionManager>())
         {
             ControllerContext = new ControllerContext
             {

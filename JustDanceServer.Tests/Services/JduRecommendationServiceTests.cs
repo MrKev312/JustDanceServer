@@ -54,6 +54,12 @@ public sealed class JduRecommendationServiceTests
             Title = mapName,
             Artist = artist,
             OriginalJDVersion = version,
+            TagIds = [new GuidTag(new Tag
+            {
+                TagGuid = StableContentId.Create($"opus-{version}"),
+                Category = "opus",
+                LocId = new LocalizedString(0, string.Empty)
+            })],
             DanceVersionLocId = new LocalizedString(0, string.Empty)
         };
     }

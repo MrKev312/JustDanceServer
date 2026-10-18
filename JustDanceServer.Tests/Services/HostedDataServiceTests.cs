@@ -37,6 +37,7 @@ public class HostedDataServiceTests
             services.AddSingleton(Mock.Of<ILocalizedStringService>());
             services.AddSingleton(Mock.Of<ITagService>());
             services.AddSingleton(mapService.Object);
+            services.AddSingleton(Mock.Of<IRelatedSongService>());
             services.AddSingleton(Mock.Of<ILockerItemsService>());
             services.AddSingleton(Mock.Of<IEditorialService>());
             services.AddSingleton(Mock.Of<IWdfProgramService>());
@@ -91,6 +92,7 @@ public class HostedDataServiceTests
         Mock<ILocalizedStringService> mockLocService = new();
         Mock<ITagService> mockTagService = new();
         Mock<IMapService> mockMapService = new();
+        Mock<IRelatedSongService> mockRelatedService = new();
         Mock<IDatabaseInitializer> mockDatabaseInitializer = new();
         Mock<ILockerItemsService> mockLockerService = new();
         Mock<IJduCatalogService> mockJduCatalogService = new();
@@ -105,6 +107,7 @@ public class HostedDataServiceTests
         mockLocService.InSequence(sequence).Setup(s => s.LoadData()).Returns(Task.CompletedTask);
         mockTagService.InSequence(sequence).Setup(s => s.LoadData()).Returns(Task.CompletedTask);
         mockMapService.InSequence(sequence).Setup(s => s.LoadData()).Returns(Task.CompletedTask);
+        mockRelatedService.InSequence(sequence).Setup(s => s.LoadData()).Returns(Task.CompletedTask);
         mockDatabaseInitializer.InSequence(sequence)
             .Setup(service => service.InitializeAsync(CancellationToken.None))
             .Returns(Task.CompletedTask);
@@ -113,6 +116,7 @@ public class HostedDataServiceTests
         serviceCollection.AddSingleton(mockLocService.Object);
         serviceCollection.AddSingleton(mockTagService.Object);
         serviceCollection.AddSingleton(mockMapService.Object);
+        serviceCollection.AddSingleton(mockRelatedService.Object);
         serviceCollection.AddSingleton(mockLockerService.Object);
         serviceCollection.AddSingleton(mockJduCatalogService.Object);
         serviceCollection.AddSingleton(mockEditorialService.Object);
@@ -132,6 +136,7 @@ public class HostedDataServiceTests
         mockLocService.Verify(s => s.LoadData(), Times.Once);
         mockTagService.Verify(s => s.LoadData(), Times.Once);
         mockMapService.Verify(s => s.LoadData(), Times.Once);
+        mockRelatedService.Verify(s => s.LoadData(), Times.Once);
         mockDatabaseInitializer.Verify(
             service => service.InitializeAsync(CancellationToken.None),
             Times.Once);

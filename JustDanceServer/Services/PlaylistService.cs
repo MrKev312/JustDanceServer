@@ -16,6 +16,7 @@ public interface IPlaylistService : ILoadService
     PlaylistDB PlaylistDB { get; set; }
     IReadOnlyDictionary<Guid, ServerPlaylist> Playlists { get; }
     PlaylistDB GetPlaylistDB(string platform);
+    PlaylistAssets GetPlaylistAssets(string platform, string playlistName);
 }
 
 public class PlaylistService(IMapService mapService,
@@ -146,7 +147,7 @@ public class PlaylistService(IMapService mapService,
                     kvp => kvp.Key,
                     kvp => kvp.Value with
                     {
-                        Assets = BuildPlaylistAssets(
+                        Assets = GetPlaylistAssets(
                             platform,
                             string.IsNullOrWhiteSpace(kvp.Value.AssetBundleName)
                                 ? kvp.Value.PlaylistName
@@ -165,7 +166,7 @@ public class PlaylistService(IMapService mapService,
         };
     }
 
-    private PlaylistAssets BuildPlaylistAssets(string platform, string playlistName)
+    public PlaylistAssets GetPlaylistAssets(string platform, string playlistName)
     {
         return new PlaylistAssets
         {

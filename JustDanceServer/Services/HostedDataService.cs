@@ -29,6 +29,8 @@ public class HostedDataService(
         await LoadData<ITagService>(scope);
         // Then load the map service, which uses the tag service and bundle service
         await LoadData<IMapService>(scope);
+        // Then load the related song service, which uses the map service
+        await LoadData<IRelatedSongService>(scope);
     }
 
     static async Task LoadData<T>(IServiceScope scope) where T : ILoadService

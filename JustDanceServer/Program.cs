@@ -118,6 +118,7 @@ public class Program
         builder.Services.AddScoped<IPlayerMetadataService, PlayerMetadataService>();
         builder.Services.AddScoped<IJduRecommendationService, JduRecommendationService>();
         builder.Services.AddScoped<IRecommendationService, RecommendationService>();
+        builder.Services.AddScoped<IJdNextDiscoveryService, JdNextDiscoveryService>();
         builder.Services.AddScoped<IPlayerPreferenceService, PlayerPreferenceService>();
         builder.Services.AddScoped<IPlayerActivityService, PlayerActivityService>();
         builder.Services.AddScoped<IMapCompletionService, MapCompletionService>();
@@ -128,6 +129,7 @@ public class Program
         builder.Services.AddSingleton<ILocalizedStringService, LocalizedStringService>();
         builder.Services.AddSingleton<ITagService, TagService>();
         builder.Services.AddSingleton<IMapService, MapService>();
+        builder.Services.AddSingleton<IRelatedSongService, RelatedSongService>();
         builder.Services.AddSingleton<IBundleService, BundleService>();
         builder.Services.AddSingleton<IPlaylistService, PlaylistService>();
         builder.Services.AddSingleton<ILockerItemsService, LockerItemsService>();

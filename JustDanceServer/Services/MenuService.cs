@@ -44,7 +44,10 @@ public sealed record MenuDefinition
     public required MenuRowDefinition[] Rows { get; init; }
 }
 
-public sealed record MenuRow(Guid Id, string Key, string Title, LocalizedString? TitleTag, string[] MapNames, string CoverUrl);
+public sealed record MenuRow(Guid Id, string Key, string Title, LocalizedString? TitleTag, string[] MapNames, string CoverUrl)
+{
+    public RecommendationPolicy? Policy { get; init; }
+}
 
 public interface IMenuDefinitionService : ILoadService
 {
@@ -160,7 +163,9 @@ public sealed class MenuService(
                     new RecommendationQuery(definition.Policy, context.ProfileId, definition.Count)),
                 MenuRowSource.Maps => definition.Maps,
                 MenuRowSource.Playlist => playlists.Playlists[definition.PlaylistId!.Value].MapNames,
-                MenuRowSource.Tag => maps.Maps.Values.Where(map => map.Song.Tags.Contains(definition.Tag!, StringComparer.OrdinalIgnoreCase))
+                MenuRowSource.Tag => maps.Maps.Values.Where(map => map.Song.TagIds.Any(tag =>
+                        Guid.TryParse(definition.Tag, out Guid id) ? tag.TagGuid == id
+                            : tag.Tag.TagName.Equals(definition.Tag, StringComparison.OrdinalIgnoreCase)))
                     .Select(map => map.Song.MapName).Order(StringComparer.OrdinalIgnoreCase),
                 MenuRowSource.Alphabetical => maps.Maps.Values.OrderBy(map => map.Song.Title, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(map => map.Song.MapName, StringComparer.OrdinalIgnoreCase).Select(map => map.Song.MapName),
@@ -176,7 +181,10 @@ public sealed class MenuService(
             if (names.Length == 0)
                 continue;
             rows.Add(new MenuRow(StableContentId.Create($"menu:{definition.Key}"), definition.Key,
-                text.ResolveText(definition.TitleKey, context.Locale), text.GetTextTag(definition.TitleKey), names, definition.CoverUrl));
+                text.ResolveText(definition.TitleKey, context.Locale), text.GetTextTag(definition.TitleKey), names, definition.CoverUrl)
+            {
+                Policy = definition.Source == MenuRowSource.Recommendation ? definition.Policy : null
+            });
         }
 
         return rows;
