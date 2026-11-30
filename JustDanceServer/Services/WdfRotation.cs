@@ -22,7 +22,7 @@ public sealed class WdfDirector(
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        Advance();
+        TryAdvance();
         return base.StartAsync(cancellationToken);
     }
 
@@ -32,10 +32,23 @@ public sealed class WdfDirector(
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
-                Advance();
+                TryAdvance();
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+        }
+    }
+
+    // An exception escaping StartAsync/ExecuteAsync would stop the whole host.
+    private void TryAdvance()
+    {
+        try
+        {
+            Advance();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "World Dance Floor rotation failed; retrying next tick.");
         }
     }
 

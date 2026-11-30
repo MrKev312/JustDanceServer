@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
 
 using JustDanceServer.Configuration;
@@ -27,8 +28,10 @@ public class SessionManager(
     ISecurityService securityService,
     TimeProvider clock,
     IPartyService? partyService = null,
-    PresenceService? presence = null) : ISessionManager, IDisposable
+    PresenceService? presence = null,
+    ILogger<SessionManager>? logger = null) : ISessionManager, IDisposable
 {
+    private readonly ILogger<SessionManager> log = logger ?? NullLogger<SessionManager>.Instance;
     private readonly Lock stateLock = new();
     private readonly ConcurrentDictionary<Guid, long> expirationVersions = new();
     private long nextExpirationVersion;
@@ -184,11 +187,19 @@ public class SessionManager(
         ITimer timer = clock.CreateTimer(
             callback: _ =>
             {
-                lock (stateLock)
+                // An exception on a timer thread is unhandled and terminates the process.
+                try
                 {
-                    // Disposing a timer does not cancel callbacks that are already queued.
-                    if (expirationVersions.TryGetValue(sessionId, out long current) && current == version)
-                        RemoveSession(sessionId);
+                    lock (stateLock)
+                    {
+                        // Disposing a timer does not cancel callbacks that are already queued.
+                        if (expirationVersions.TryGetValue(sessionId, out long current) && current == version)
+                            RemoveSession(sessionId);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    log.LogError(exception, "Failed to expire session {SessionId}.", sessionId);
                 }
             },
             state: null,

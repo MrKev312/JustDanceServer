@@ -199,15 +199,36 @@ public sealed class PresenceRegistration(Action disconnect) : IDisposable
     }
 }
 
-public sealed class SocialMaintenanceService(PresenceService presence, PartyService parties, TimeProvider clock) : BackgroundService
+public sealed class SocialMaintenanceService(
+    PresenceService presence,
+    PartyService parties,
+    TimeProvider clock,
+    ILogger<SocialMaintenanceService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using PeriodicTimer timer = new(TimeSpan.FromSeconds(1), clock);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            presence.SweepDisconnected();
-            parties.PruneExpired();
+            // An exception escaping ExecuteAsync stops the whole host, so isolate each
+            // step and retry on the next tick.
+            try
+            {
+                presence.SweepDisconnected();
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Presence sweep failed; retrying next tick.");
+            }
+
+            try
+            {
+                parties.PruneExpired();
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Party pruning failed; retrying next tick.");
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ using JustDanceServer.Services;
 using JustDanceServer.Utilities;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -430,6 +431,26 @@ public sealed class WdfServiceTests
 
     private static WdfHappyHourSchedule CreateSchedule(TestTimeProvider clock)
         => new(Options.Create(new WdfSettings()), clock);
+
+    [Fact]
+    public async Task RotationFailureIsLoggedInsteadOfStoppingTheHost()
+    {
+        // An exception escaping a BackgroundService stops the whole server by default.
+        Mock<IMapService> maps = new();
+        maps.SetupGet(service => service.Maps).Throws(new InvalidOperationException("synthetic failure"));
+        Mock<ILogger<WdfDirector>> logger = new();
+        using WdfDirector director = new(maps.Object, new WdfCatalog(maps.Object), TimeProvider.System, logger.Object);
+
+        await director.StartAsync(CancellationToken.None);
+        await director.StopAsync(CancellationToken.None);
+
+        logger.Verify(log => log.Log(
+            LogLevel.Error,
+            It.IsAny<EventId>(),
+            It.IsAny<It.IsAnyType>(),
+            It.IsAny<InvalidOperationException>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.AtLeastOnce);
+    }
 
     private static WdfDirector CreateRotation(IMapService maps, TimeProvider clock)
         => new(maps, new WdfCatalog(maps), clock, NullLogger<WdfDirector>.Instance);
