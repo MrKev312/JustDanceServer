@@ -15,7 +15,8 @@ public class Top(IUserDataService userDataService, IMapService mapService) : Con
         if (!mapService.TryGetMapName(mapId, out string mapName))
             return NotFound();
 
-        Leaderboard leaderboard = await userDataService.GetLeaderboardAsync(mapName, limit, skip);
+        Leaderboard leaderboard = await userDataService.QueryMapAsync(mapName,
+            new(Limit: limit, Offset: skip, Platform: LeaderboardQuery.RequestedPlatform(Request)));
 
         // Return the leaderboard
         return Ok(leaderboard);

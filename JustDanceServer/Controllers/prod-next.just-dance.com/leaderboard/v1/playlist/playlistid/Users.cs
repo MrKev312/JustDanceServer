@@ -15,7 +15,11 @@ public class Users(IUserDataService userDataService) : ControllerBase
     public async Task<IActionResult> Post([FromRoute] Guid playlistId, [FromBody] RequestBody userIds)
     {
         // Get the profiles of the users
-        Leaderboard leaderboard = await userDataService.GetPlaylistLeaderboardFromIdsAsync(playlistId, userIds.Users);
+        if (userIds.Users is null || userIds.Users.Count > 100)
+            return BadRequest();
+
+        Leaderboard leaderboard = await userDataService.QueryPlaylistAsync(playlistId,
+            new(Limit: 100, Users: userIds.Users, Platform: LeaderboardQuery.RequestedPlatform(Request)));
 
         // Return the profiles
         return Ok(leaderboard);

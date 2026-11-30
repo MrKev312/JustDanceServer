@@ -17,7 +17,11 @@ public class Users(IUserDataService userDataService, IMapService mapService) : C
         if (!mapService.TryGetMapName(mapId, out string mapName))
             return NotFound();
 
-        Leaderboard leaderboard = await userDataService.GetLeaderboardFromIdsAsync(mapName, userIds.Users);
+        if (userIds.Users is null || userIds.Users.Count > 100)
+            return BadRequest();
+
+        Leaderboard leaderboard = await userDataService.QueryMapAsync(mapName,
+            new(Limit: 100, Users: userIds.Users, Platform: LeaderboardQuery.RequestedPlatform(Request)));
 
         // Return the profiles
         return Ok(leaderboard);

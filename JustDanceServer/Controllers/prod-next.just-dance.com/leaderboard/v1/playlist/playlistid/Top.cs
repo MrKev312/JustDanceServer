@@ -13,7 +13,8 @@ public class Top(IUserDataService userDataService) : ControllerBase
     public async Task<IActionResult> Get([FromRoute] Guid playlistId, [FromQuery] int limit = 10, [FromQuery] int skip = 0)
     {
         // Get the leaderboard for the mapId
-        Leaderboard leaderboard = await userDataService.GetPlaylistLeaderboardByPlaylistIdAsync(playlistId, limit, skip);
+        Leaderboard leaderboard = await userDataService.QueryPlaylistAsync(playlistId,
+            new(Limit: limit, Offset: skip, Platform: LeaderboardQuery.RequestedPlatform(Request)));
 
         // Return the leaderboard
         return Ok(leaderboard);

@@ -12,21 +12,12 @@ public class Around(IUserDataService userDataService, ISessionManager sessionMan
     [HttpGet]
     public async Task<IActionResult> Get([FromRoute] Guid playlistId, [FromQuery] int limit = 3)
     {
-        // Get the session id
-        string? sessionIdString = Request.Headers["ubi-sessionid"];
-
-        if (sessionIdString == null)
-            return Unauthorized();
-
-        Guid sessionId = Guid.Parse(sessionIdString);
-
-        Session? session = sessionManager.GetSessionById(sessionId);
-
-        if (session == null)
+        if (!RequestSessionResolver.TryResolve(Request, sessionManager, out Session? session))
             return Unauthorized();
 
         // Get the leaderboard for the mapId
-        Leaderboard leaderboard = await userDataService.GetPlaylistLeaderboardAroundAsync(playlistId, session.PlayerId, limit);
+        Leaderboard leaderboard = await userDataService.QueryPlaylistAsync(playlistId,
+            new(Limit: limit, Around: session.PlayerId, Platform: LeaderboardQuery.RequestedPlatform(Request)));
 
         // Return the leaderboard
         return Ok(leaderboard);

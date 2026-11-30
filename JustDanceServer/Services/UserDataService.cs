@@ -18,6 +18,9 @@ public interface IUserProfileService
 
 public interface ILeaderboardService
 {
+    ValueTask<Leaderboard> QueryMapAsync(string mapName, LeaderboardQuery query);
+    ValueTask<Leaderboard> QueryPlaylistAsync(Guid playlistId, LeaderboardQuery query);
+    ValueTask<Leaderboard> GetChallengeOpponentAsync(string mapName, Guid playerId, GhostOpponentRequest request, string? platform);
     ValueTask<Leaderboard> GetLeaderboardAroundAsync(string mapName, Guid userId, int limit = 3);
     ValueTask<Leaderboard> GetLeaderboardAsync(string mapName, long limit, long offset);
     ValueTask<Leaderboard> GetLeaderboardFromIdsAsync(string mapName, IReadOnlyCollection<Guid> userIds, long limit = 100);
@@ -68,6 +71,15 @@ public sealed class UserDataService(
     ILeaderboardService leaderboards,
     IScoreService scores) : IUserDataService
 {
+    public ValueTask<Leaderboard> QueryMapAsync(string mapName, LeaderboardQuery query)
+        => leaderboards.QueryMapAsync(mapName, query);
+
+    public ValueTask<Leaderboard> QueryPlaylistAsync(Guid playlistId, LeaderboardQuery query)
+        => leaderboards.QueryPlaylistAsync(playlistId, query);
+
+    public ValueTask<Leaderboard> GetChallengeOpponentAsync(string mapName, Guid playerId, GhostOpponentRequest request, string? platform)
+        => leaderboards.GetChallengeOpponentAsync(mapName, playerId, request, platform);
+
     public ValueTask<bool> AddProfileAsync(Profile profile) => profiles.AddProfileAsync(profile);
     public ValueTask<Guid> GenerateAddProfileAsync(Profile profile) => profiles.GenerateAddProfileAsync(profile);
     public ValueTask<Profile?> GetProfileByIdAsync(Guid id) => profiles.GetProfileByIdAsync(id);

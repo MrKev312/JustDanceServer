@@ -15,23 +15,14 @@ public class Around(
     [HttpGet]
     public async Task<IActionResult> Get([FromRoute] Guid mapId, [FromQuery] int limit = 3)
     {
-        // Get the session id
-        string? sessionIdString = Request.Headers["ubi-sessionid"];
-
-        if (sessionIdString == null)
-            return Unauthorized();
-
-        Guid sessionId = Guid.Parse(sessionIdString);
-
-        Session? session = sessionManager.GetSessionById(sessionId);
-
-        if (session == null)
+        if (!RequestSessionResolver.TryResolve(Request, sessionManager, out Session? session))
             return Unauthorized();
 
         if (!mapService.TryGetMapName(mapId, out string mapName))
             return NotFound();
 
-        Leaderboard leaderboard = await userDataService.GetLeaderboardAroundAsync(mapName, session.PlayerId, limit);
+        Leaderboard leaderboard = await userDataService.QueryMapAsync(mapName,
+            new(Limit: limit, Around: session.PlayerId, Platform: LeaderboardQuery.RequestedPlatform(Request)));
 
         // Return the leaderboard
         return Ok(leaderboard);

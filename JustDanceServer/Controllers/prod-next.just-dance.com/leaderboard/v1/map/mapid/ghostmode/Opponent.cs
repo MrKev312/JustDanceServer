@@ -13,28 +13,22 @@ public class Opponent(
     IMapService mapService) : ControllerBase
 {
     [HttpPost]
-    public async Task<IActionResult> Post([FromRoute] Guid mapId)
+    [RequestSizeLimit(262144)]
+    public async Task<IActionResult> Post([FromRoute] Guid mapId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] GhostOpponentRequest? request = null)
     {
-        // Grab the session token from the request
-        string? sessionToken = Request.Headers["ubi-sessionid"].ToString();
-
-        // If the session token is null or empty, return a 401
-        if (string.IsNullOrEmpty(sessionToken))
+        if (!RequestSessionResolver.TryResolve(Request, sessionManager, out Session? session))
             return Unauthorized();
 
-        // Get a guid from the session token
-        Guid sessionGuid = Guid.Parse(sessionToken);
-
-        // Get the user profile from the session token
-        if (sessionManager.TryGetSessionById(sessionGuid, out Session? session) == false)
-            return Unauthorized();
-
-        Guid userProfile = session.PlayerId;
+        request ??= new();
+        if (request.FriendsId?.Count > 2000 || request.BlockedProfilesId?.Count > 2000)
+            return BadRequest();
 
         if (!mapService.TryGetMapName(mapId, out string mapName))
             return NotFound();
 
-        Leaderboard leaderboard = await userDataService.GetRandomOpponentAsync(mapName, userProfile);
+        Leaderboard leaderboard = await userDataService.GetChallengeOpponentAsync(mapName, session.PlayerId,
+            request, LeaderboardQuery.RequestedPlatform(Request));
 
         // Return the leaderboard
         return Ok(leaderboard);

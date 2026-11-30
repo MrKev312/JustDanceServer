@@ -10,6 +10,8 @@ public record Leaderboard
 
 public record ScoreDetails
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Platform { get; init; }
     public Guid ProfileId { get; init; }
     public int Score { get; init; }
     public long Position { get; init; }

@@ -9,6 +9,77 @@ namespace JustDanceServer.Services;
 
 public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboardService
 {
+    public ValueTask<Leaderboard> QueryMapAsync(string mapName, LeaderboardQuery query)
+        => QueryAsync(GetMapRows(mapName), query);
+
+    public ValueTask<Leaderboard> QueryPlaylistAsync(Guid playlistId, LeaderboardQuery query)
+        => QueryAsync(GetPlaylistRows(playlistId), query);
+
+    private static ValueTask<Leaderboard> QueryAsync(IQueryable<LeaderboardRow> rows, LeaderboardQuery query)
+    {
+        rows = FilterPlatform(rows, query.Platform);
+        return query.Users is not null
+            ? GetFilteredAsync(rows, query.Users, query.Limit)
+            : query.Around is Guid player
+                ? GetAroundAsync(rows, player, query.Limit)
+                : GetPageAsync(rows, query.Limit, query.Offset);
+    }
+
+    private static IQueryable<LeaderboardRow> FilterPlatform(IQueryable<LeaderboardRow> rows, string? platform)
+    {
+        if (string.IsNullOrWhiteSpace(platform))
+            return rows;
+
+        // Include historical spellings without rewriting saved score data.
+        string[] aliases = LeaderboardQuery.NormalizePlatform(platform) switch
+        {
+            "NX" => ["nx", "switch", "nintendo"],
+            "PS5" => ["ps5", "psn", "prospero", "playstation"],
+            "XboxScarlett" => ["xboxscarlett", "xbox-series", "xbl", "xbox", "xboxlive"],
+            "PC" => ["pc", "uplay", "uplaycn", "win", "windows", "ubisoft"],
+            "Stadia" => ["stadia", "google"],
+            _ => []
+        };
+        return rows.Where(row => aliases.Contains(row.Platform.ToLower()));
+    }
+
+    public async ValueTask<Leaderboard> GetChallengeOpponentAsync(
+        string mapName, Guid playerId, GhostOpponentRequest request, string? platform)
+    {
+        Guid[] clientBlocks = [.. (request.BlockedProfilesId ?? []).Distinct()];
+        Guid[] friends = [.. (request.FriendsId ?? []).Distinct()];
+        IQueryable<LeaderboardRow> allRows = FilterPlatform(GetMapRows(mapName), platform);
+        IQueryable<LeaderboardRow> candidates = allRows.Where(row => row.ProfileId != playerId
+            && !clientBlocks.Contains(row.ProfileId)
+            && !dbContext.PlayerBlocks.Any(block =>
+                (block.ProfileId == playerId && block.BlockedProfileId == row.ProfileId)
+                || (block.BlockedProfileId == playerId && block.ProfileId == row.ProfileId)));
+
+        // Prefer an eligible friend, but never reintroduce blocked players or the
+        // requester when no opponent exists. First-party friend IDs need not have
+        // a Ubisoft friendship row, so accept them as preferences, not authorization.
+        IQueryable<LeaderboardRow> preferred = candidates.Where(row => friends.Contains(row.ProfileId));
+        if (await preferred.AnyAsync())
+            candidates = preferred;
+
+        int count = await candidates.CountAsync();
+        if (count == 0)
+            return new();
+
+        LeaderboardRow opponent = await Order(candidates).Skip(Random.Shared.Next(count)).FirstAsync();
+        return new()
+        {
+            Count = 1,
+            Scores = [new ScoreDetails
+            {
+                ProfileId = opponent.ProfileId,
+                Score = opponent.Score,
+                Platform = LeaderboardQuery.WirePlatform(opponent.Platform),
+                Position = await GetPositionAsync(allRows, opponent.Score)
+            }]
+        };
+    }
+
     public ValueTask<Leaderboard> GetLeaderboardAsync(string mapName, long limit, long offset)
         => GetPageAsync(GetMapRows(mapName), limit, offset);
 
@@ -222,6 +293,7 @@ public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboard
                ProfileId = score.ProfileId,
                Score = score.HighScore,
                ProfileName = profile.Dancercard.Name,
+               Platform = score.Platform,
                UpdatedAt = score.UpdatedAt
            };
 
@@ -236,6 +308,7 @@ public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboard
                ProfileId = score.ProfileId,
                Score = score.HighScore,
                ProfileName = classicProfile.Name,
+               Platform = score.Platform,
                UpdatedAt = score.UpdatedAt
            };
 
@@ -248,6 +321,7 @@ public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboard
                ProfileId = score.ProfileId,
                Score = score.HighScore,
                ProfileName = profile.Dancercard.Name,
+               Platform = score.Platform,
                UpdatedAt = score.UpdatedAt
            };
 
@@ -281,6 +355,7 @@ public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboard
             {
                 ProfileId = row.ProfileId,
                 Score = row.Score,
+                Platform = LeaderboardQuery.WirePlatform(row.Platform),
                 Position = position
             });
         }
@@ -293,6 +368,7 @@ public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboard
         public Guid ProfileId { get; init; }
         public int Score { get; init; }
         public string ProfileName { get; init; } = string.Empty;
+        public string Platform { get; init; } = string.Empty;
         public DateTime UpdatedAt { get; init; }
     }
 
