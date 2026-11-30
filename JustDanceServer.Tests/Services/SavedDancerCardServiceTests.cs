@@ -6,6 +6,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using Moq;
+
 using System.Text.Json;
 
 namespace JustDanceServer.Tests.Services;
@@ -26,6 +28,39 @@ public sealed class SavedDancerCardServiceTests : IAsyncLifetime
         db.Profiles.AddRange(player, other);
         await db.SaveChangesAsync();
         service = new(db, TimeProvider.System);
+    }
+
+    [Fact]
+    public async Task OnlyChangedPublicCardsNotifyAfterTheirSave()
+    {
+        Mock<ISocialNotificationService> social = new();
+        social.Setup(value => value.DancerCardChangedAsync(player.Id)).Returns(async () =>
+        {
+            await using var fresh = NewContext();
+            Assert.Equal("Visible change", (await fresh.Profiles.Include(value => value.Dancercard)
+                .SingleAsync(value => value.Id == player.Id)).Dancercard.Name);
+        });
+        var notifying = new SavedDancerCardService(db, TimeProvider.System, social.Object);
+        var guest = await notifying.CreateAsync(player.Id, new() { Name = "Private" });
+        await notifying.UpdateAsync(player.Id, guest!.DancercardId, new() { Name = "Still private" });
+        await notifying.UpdateAsync(player.Id, player.Dancercard.Id, new() { Name = "Visible change" });
+        await notifying.UpdateAsync(player.Id, player.Dancercard.Id, new() { Name = "Visible change" });
+        Assert.Null(await notifying.UpdateAsync(other.Id, player.Dancercard.Id, new() { Name = "Forbidden" }));
+        social.Verify(value => value.DancerCardChangedAsync(player.Id), Times.Once);
+        social.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task LegacyCardUpdatesAlsoNotifyAndIgnoreNoOps()
+    {
+        Mock<ISocialNotificationService> social = new();
+        social.Setup(value => value.DancerCardChangedAsync(player.Id)).Returns(Task.CompletedTask);
+        UserProfileService legacy = new(db, NullLogger<UserProfileService>.Instance, social: social.Object);
+        var edited = (await legacy.GetProfileByIdAsync(player.Id))!;
+        edited.Dancercard.Name = "Legacy change";
+        Assert.True(await legacy.UpdateProfileAsync(edited));
+        Assert.True(await legacy.UpdateProfileAsync(edited));
+        social.Verify(value => value.DancerCardChangedAsync(player.Id), Times.Once);
     }
 
     [Fact]
@@ -159,6 +194,70 @@ public sealed class SavedDancerCardServiceTests : IAsyncLifetime
         db.Profiles.Remove(player);
         await db.SaveChangesAsync();
         Assert.Equal(other.Id, (await db.SavedDancerCards.SingleAsync()).ProfileId);
+    }
+
+    [Fact]
+    public async Task SwitchingPrimaryPreservesBothCardsAndUpdatesLegacyPublicReads()
+    {
+        Guid original = player.Dancercard.Id;
+        db.PlayerMetadata.Add(new() { ProfileId = player.Id, CountryCode = "NL", Locale = "nl-NL" });
+        db.PlayerMapFavorites.Add(new() { ProfileId = player.Id, MapName = "ExistingFavorite" });
+        (Guid first, Guid second) = player.Id.CompareTo(other.Id) < 0 ? (player.Id, other.Id) : (other.Id, player.Id);
+        db.Friendships.Add(new()
+        {
+            FirstProfileId = first,
+            SecondProfileId = second,
+            RequestedByProfileId = player.Id,
+            State = FriendshipState.Accepted
+        });
+        await db.SaveChangesAsync();
+
+        var added = (await service.CreateAsync(player.Id, new() { Name = "New main", Country = "FR" }))!;
+        player.Dancercard.Name = "Last legacy edit";
+        await db.SaveChangesAsync();
+
+        Assert.Null(await service.SetPrimaryAsync(other.Id, added.DancercardId));
+        Assert.Null(await service.SetPrimaryAsync(player.Id, Guid.NewGuid()));
+        Assert.Equal(added.DancercardId, (await service.SetPrimaryAsync(player.Id, added.DancercardId))!.DancercardId);
+
+        await using var fresh = NewContext();
+        SavedDancerCardService reloaded = new(fresh, TimeProvider.System);
+        var collection = (await reloaded.GetAsync(player.Id))!;
+        Assert.Equal("New main", collection.Primary.Name);
+        Assert.Equal("Last legacy edit", collection.Cards.Single(card => card.DancercardId == original).Name);
+        Assert.Equal(added.DancercardId, (await fresh.Profiles.Include(profile => profile.Dancercard)
+            .SingleAsync(profile => profile.Id == player.Id)).Dancercard.Id);
+        Assert.Equal(added.DancercardId, (await reloaded.GetPublicAsync([player.Id]))[player.Id].DancercardId);
+        Assert.Equal(DeleteDancerCardResult.PrimaryCard, await reloaded.DeleteAsync(player.Id, added.DancercardId));
+
+        Assert.Equal("Last legacy edit", (await reloaded.SetPrimaryAsync(player.Id, original))!.Name);
+        Assert.Equal(2, (await reloaded.GetAsync(player.Id))!.Cards.Count);
+        Assert.Equal(DeleteDancerCardResult.Deleted, await reloaded.DeleteAsync(player.Id, added.DancercardId));
+
+        await using var verification = NewContext();
+        Assert.Equal(player.Ticket, (await verification.Profiles.SingleAsync(profile => profile.Id == player.Id)).Ticket);
+        Assert.Equal("nl-NL", (await verification.PlayerMetadata.SingleAsync()).Locale);
+        Assert.Equal("ExistingFavorite", (await verification.PlayerMapFavorites.SingleAsync()).MapName);
+        Assert.Equal(FriendshipState.Accepted, (await verification.Friendships.SingleAsync()).State);
+        Assert.Equal(2, await verification.Profiles.CountAsync());
+    }
+
+    [Fact]
+    public async Task SwitchingNotifiesAfterCommitButNoOpAndForeignCardsDoNot()
+    {
+        var added = (await service.CreateAsync(player.Id, new() { Name = "Chosen" }))!;
+        Mock<ISocialNotificationService> social = new();
+        social.Setup(value => value.DancerCardChangedAsync(player.Id)).Returns(async () =>
+        {
+            await using var fresh = NewContext();
+            Assert.Equal(added.DancercardId, (await fresh.Profiles.Include(profile => profile.Dancercard)
+                .SingleAsync(profile => profile.Id == player.Id)).Dancercard.Id);
+        });
+        SavedDancerCardService notifying = new(db, TimeProvider.System, social.Object);
+        Assert.NotNull(await notifying.SetPrimaryAsync(player.Id, added.DancercardId));
+        Assert.NotNull(await notifying.SetPrimaryAsync(player.Id, added.DancercardId));
+        Assert.Null(await notifying.SetPrimaryAsync(other.Id, added.DancercardId));
+        social.Verify(value => value.DancerCardChangedAsync(player.Id), Times.Once);
     }
 
     private UserDataContext NewContext() => new(new DbContextOptionsBuilder<UserDataContext>().UseSqlite(connection).Options);

@@ -17,10 +17,12 @@ public interface ISavedDancerCardService
     Task<IReadOnlyDictionary<Guid, SavedDancerCardDetails>> GetPublicAsync(IReadOnlyCollection<Guid> profileIds);
     Task<SavedDancerCardDetails?> CreateAsync(Guid profileId, SavedDancerCardInput input);
     Task<SavedDancerCardDetails?> UpdateAsync(Guid profileId, Guid cardId, SavedDancerCardInput input);
+    Task<SavedDancerCardDetails?> SetPrimaryAsync(Guid profileId, Guid cardId);
     Task<DeleteDancerCardResult> DeleteAsync(Guid profileId, Guid cardId);
 }
 
-public sealed class SavedDancerCardService(UserDataContext db, TimeProvider timeProvider) : ISavedDancerCardService
+public sealed class SavedDancerCardService(UserDataContext db, TimeProvider timeProvider,
+    ISocialNotificationService? social = null) : ISavedDancerCardService
 {
     public async Task<IReadOnlyDictionary<Guid, SavedDancerCardDetails>> GetPublicAsync(IReadOnlyCollection<Guid> profileIds)
     {
@@ -93,13 +95,60 @@ public sealed class SavedDancerCardService(UserDataContext db, TimeProvider time
         if (saved is null)
 			return null;
         DancerCard cosmetics = isPrimary ? profile.Dancercard : ReadCosmetics(saved);
+        string previousCosmetics = JsonSerializer.Serialize(cosmetics);
         input.ApplyTo(cosmetics);
         saved.CosmeticsJson = JsonSerializer.Serialize(cosmetics);
         saved.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
+        if (isPrimary && social is not null && previousCosmetics != saved.CosmeticsJson)
+            await social.DancerCardChangedAsync(profileId);
         return SavedDancerCardDetails.From(cosmetics, saved);
 	}
+
+    public async Task<SavedDancerCardDetails?> SetPrimaryAsync(Guid profileId, Guid cardId)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        Profile? profile = await FindProfileAsync(profileId);
+        if (profile is null)
+            return null;
+
+        SavedDancerCard? target = await db.SavedDancerCards
+            .SingleOrDefaultAsync(card => card.ProfileId == profileId && card.Id == cardId);
+        if (profile.Dancercard.Id == cardId)
+        {
+            target ??= await EnsurePrimaryAsync(profile);
+            await transaction.CommitAsync();
+            return SavedDancerCardDetails.From(profile.Dancercard, target);
+        }
+
+        if (target is null)
+            return null;
+
+        // Legacy clients can edit the public card without touching its saved snapshot.
+        // Preserve those edits before making the old primary a secondary card.
+        SavedDancerCard previous = await EnsurePrimaryAsync(profile);
+        previous.CosmeticsJson = JsonSerializer.Serialize(profile.Dancercard);
+        previous.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+
+        DancerCard replacement = ReadCosmetics(target);
+        replacement.Id = target.Id;
+        DancerCard oldPrimary = profile.Dancercard;
+        db.Add(replacement);
+        profile.Dancercard = replacement;
+        target.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        // Move the profile FK first. Deleting its former principal before EF has
+        // observed that move would cascade-delete the profile and all its data.
+        await db.SaveChangesAsync();
+        db.Remove(oldPrimary);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        if (social is not null)
+            await social.DancerCardChangedAsync(profileId);
+
+        return SavedDancerCardDetails.From(replacement, target);
+    }
 
 	public async Task<DeleteDancerCardResult> DeleteAsync(Guid profileId, Guid cardId)
     {

@@ -13,6 +13,32 @@ namespace JustDanceServer.Controllers.prod_next.just_dance.com.recommendation.v3
 [Route("recommendation/v3/search")]
 public class Search(IMapService mapService, ITagService tagService) : ControllerBase
 {
+    [HttpPost("tag")]
+    public IActionResult SearchByTag([FromBody] TagSearchRequest request)
+    {
+        if (request.SearchId < 0)
+            return BadRequest("Invalid localized tag ID.");
+
+        // Localized IDs are stable across languages. Classification comes exclusively
+        // from tagIds; the string tags array describes editions and packaging.
+        HashSet<Guid> tags = [.. tagService.TagDatabase.Tags
+            .Where(entry => entry.Value.LocId.ID == request.SearchId)
+            .Select(entry => entry.Key)];
+
+        var matches = mapService.Maps
+            .Where(entry => !entry.Value.Song.TagIds.IsDefaultOrEmpty
+                && entry.Value.Song.TagIds.Any(tag => tags.Contains(tag.TagGuid)))
+            .OrderBy(entry => entry.Value.Song.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(entry => entry.Value.Song.MapName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return Ok(new TagSearchResponse(
+            [.. matches.Select(entry => entry.Value.Song.MapName)],
+            [.. matches.Select(entry => entry.Key)],
+            [],
+            ["mapnames", "playlists"]));
+    }
+
     private const uint VersionExactMatchScore = 100;
     private const uint TitleExactMatchScore = 10;
     private const uint TitlePartialMatchScore = 7;
@@ -277,6 +303,14 @@ public class SearchRequest
     public string SearchInput { get; set; } = "";
     public string Language { get; set; } = "";
 }
+
+public sealed record TagSearchRequest(int SearchId, string? Language = null);
+
+public sealed record TagSearchResponse(
+    IReadOnlyList<string> Mapnames,
+    IReadOnlyList<Guid> Maps,
+    IReadOnlyList<Guid> Playlists,
+    IReadOnlyList<string> Order);
 
 public class SearchResponse
 {

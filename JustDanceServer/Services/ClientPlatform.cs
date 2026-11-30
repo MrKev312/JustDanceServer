@@ -29,6 +29,25 @@ public static class ClientPlatform
             ?? throw new BadHttpRequestException("The request does not identify a supported JDPlus platform.");
     }
 
+    public static int VideoQualityCount(HttpRequest request, string platform)
+    {
+        // App/space IDs are shared across editions. The build identifies the wire layout.
+        string? build = request.Headers["ubi-appbuildid"].FirstOrDefault();
+        if (string.IsNullOrEmpty(build))
+            build = request.Headers["x-jd-buildid"].FirstOrDefault();
+
+        int editionEnd = build?.IndexOf('.') ?? -1;
+        bool hasExtendedVp9 = build?.StartsWith("live_", StringComparison.OrdinalIgnoreCase) == true
+            && editionEnd > 5
+            && int.TryParse(build.AsSpan(5, editionEnd - 5),
+                System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out int edition)
+            && edition >= 27
+            && GetVideoCodec(platform) == MapVideoCodec.Vp9;
+
+        return hasExtendedVp9 ? VideoQualityLayout.FullVp9.Count : VideoQualityLayout.Standard.Count;
+    }
+
     public static string? FromUserAgent(string? userAgent)
     {
         if (string.IsNullOrWhiteSpace(userAgent))

@@ -60,6 +60,20 @@ public sealed class SavedDancerCardsController(
         return Ok(new { dancercard = card });
 	}
 
+    [HttpPost("dancercard/{cardId:guid}/setmain")]
+    public async Task<IActionResult> SetMain([FromRoute] Guid cardId)
+    {
+        if (!RequestSessionResolver.TryResolve(Request, sessions, out Session? session))
+            return Unauthorized();
+
+        SavedDancerCardDetails? card = await cards.SetPrimaryAsync(session.PlayerId, cardId);
+        if (card is null)
+            return NotFound();
+
+        await metadata.UpdateAsync(session.PlayerId, countryCode: card.Country);
+        return NoContent();
+    }
+
 	[HttpDelete("dancercard/{cardId:guid}")]
     public async Task<IActionResult> Delete(Guid cardId)
     {

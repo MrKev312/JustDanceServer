@@ -17,6 +17,13 @@ public class Populations(IClassicJduDiscoveryService classicDiscoveryService) : 
 
         foreach (Guid spaceId in ParseSpaceIds(spaceIds))
         {
+            if (spaceId == Jdu2020ClientProfiles.SwitchSessionSpaceId
+                || spaceId == Jdu2020ClientProfiles.SwitchJmcsConfigurationSpaceId)
+            {
+                populations.AddRange(Data.CreateJdu2020Populations(spaceId));
+                continue;
+            }
+
             if (spaceId == Jdu2022ClientProfiles.Game.TargetSpaceId)
             {
                 populations.AddRange(Data.CreateJdu2022Populations());

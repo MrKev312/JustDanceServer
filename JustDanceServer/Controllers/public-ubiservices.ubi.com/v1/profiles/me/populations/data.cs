@@ -17,6 +17,10 @@ public class Data : ControllerBase
             || !Guid.TryParse(spaceIdElement.GetString(), out Guid spaceId))
             return BadRequest("Missing or invalid 'spaceId' field in request body");
 
+        if (spaceId == Jdu2020ClientProfiles.SwitchSessionSpaceId
+            || spaceId == Jdu2020ClientProfiles.SwitchJmcsConfigurationSpaceId)
+            return Ok(new { populations = CreateJdu2020Populations(spaceId) });
+
         if (ModernJduClientProfiles.TryGetBySpaceId(spaceId, out ModernJduClientProfile? client)
             && client.TargetSpaceId.HasValue)
             return Ok(new { populations = Array.Empty<object>() });
@@ -72,6 +76,19 @@ public class Data : ControllerBase
                 assignmentTime = value.AssignmentTime
             })
         ];
+    }
+
+    internal static object[] CreateJdu2020Populations(Guid spaceId)
+    {
+        // Captured JD2020 defaults; keep discovery deterministic without per-player experiment state.
+        string assignmentTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+
+        return CreatePopulations(spaceId,
+            ("Disabled", "RecoLineDisplay", assignmentTime),
+            ("DEFAULT_COVER", "ABTestPlaylistCovers", assignmentTime),
+            ("PROD", "Environment", assignmentTime),
+            ("WithoutLogs", "RemoteLogs", assignmentTime),
+            ("NOT_TRACKED", "TRACK_MOVES", assignmentTime));
     }
 
     internal static object[] CreateJdu2022Populations()
