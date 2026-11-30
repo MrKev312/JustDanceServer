@@ -21,7 +21,7 @@ public sealed class SocialNotificationServiceTests
 
     public SocialNotificationServiceTests()
     {
-        parties = new(hub);
+        parties = new(hub, TimeProvider.System);
         var party = parties.Create(sender.PlayerId);
         parties.Invite(party.PartyId, sender.PlayerId, member);
         parties.AcceptInvitation(party.PartyId, member);

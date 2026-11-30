@@ -12,6 +12,6 @@ public class PlaylistStats
     public int HighScore { get; set; }
     public int PlayCount { get; set; }
     public string Platform { get; set; } = "Unknown";
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
     public Dictionary<string, int> HighScorePerMap { get; set; } = [with(StringComparer.OrdinalIgnoreCase)];
 }

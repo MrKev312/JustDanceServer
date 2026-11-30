@@ -59,7 +59,7 @@ public sealed class UbiServicesNotificationHubTests
     public void PartyServicePublishesTheSourceDefinedMemberAddedShape()
     {
         UbiServicesNotificationHub hub = new();
-        PartyService parties = new(hub);
+        PartyService parties = new(hub, TimeProvider.System);
         Guid owner = Guid.NewGuid();
         Guid member = Guid.NewGuid();
         PartySnapshot party = parties.Create(owner);

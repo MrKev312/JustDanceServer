@@ -59,7 +59,7 @@ public sealed class JdNextPurchaseSessionControllerTests
             timingService.Object,
             sessionManager.Object,
             bundleService.Object,
-            platformTicketVerifiers.Object)
+            platformTicketVerifiers.Object, TimeProvider.System)
         {
             ControllerContext = new ControllerContext
             {
@@ -112,7 +112,7 @@ public sealed class JdNextPurchaseSessionControllerTests
             timingService.Object,
             sessionManager.Object,
             bundleService.Object,
-            platformTicketVerifiers.Object)
+            platformTicketVerifiers.Object, TimeProvider.System)
         {
             ControllerContext = new ControllerContext
             {

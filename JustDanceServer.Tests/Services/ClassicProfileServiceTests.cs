@@ -63,9 +63,9 @@ public sealed class ClassicProfileServiceTests
         ClassicProfileService service = new(
             context,
             Mock.Of<IScoreService>(),
-            new ProgressionService(context),
-            new PlayerMetadataService(context),
-            NullLogger<ClassicProfileService>.Instance);
+            new ProgressionService(context, TimeProvider.System),
+            new PlayerMetadataService(context, TimeProvider.System),
+            NullLogger<ClassicProfileService>.Instance, TimeProvider.System);
         using JsonDocument upload = JsonDocument.Parse("""
 			{
 			  "avatar": 4294967294,
@@ -115,9 +115,9 @@ public sealed class ClassicProfileServiceTests
         ClassicProfileService service = new(
             context,
             Mock.Of<IScoreService>(),
-            new ProgressionService(context),
-            new PlayerMetadataService(context),
-            NullLogger<ClassicProfileService>.Instance);
+            new ProgressionService(context, TimeProvider.System),
+            new PlayerMetadataService(context, TimeProvider.System),
+            NullLogger<ClassicProfileService>.Instance, TimeProvider.System);
         using JsonDocument upload = JsonDocument.Parse("""
 			{
 			  "name":"Player",

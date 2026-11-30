@@ -26,9 +26,9 @@ public class UserDataServiceTests : IDisposable
             .Options;
         _dbContext = new UserDataContext(_dbOptions);
         _service = new UserDataService(
-            new UserProfileService(_dbContext, Mock.Of<ILogger<UserProfileService>>()),
+            new UserProfileService(_dbContext, Mock.Of<ILogger<UserProfileService>>(), TimeProvider.System),
             new LeaderboardService(_dbContext),
-            new ScoreService(_dbContext, Mock.Of<ILogger<ScoreService>>()));
+            new ScoreService(_dbContext, Mock.Of<ILogger<ScoreService>>(), TimeProvider.System));
 
         _mapName = "TestMap";
         _playlistId = Guid.NewGuid();

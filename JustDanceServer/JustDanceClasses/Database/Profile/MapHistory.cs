@@ -13,5 +13,5 @@ public class MapHistory
     public bool PlayerPremiumStatus { get; set; }
     public int RemainingPlayersAtEnd { get; set; }
     public string Platform { get; set; } = "N\\A";
-    public DateTime PlayedAt { get; set; } = DateTime.UtcNow;
+    public DateTime PlayedAt { get; set; }
 }

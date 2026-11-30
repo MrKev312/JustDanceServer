@@ -56,8 +56,8 @@ public sealed class ProfileBatchTests
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         UserProfileService profiles = new(db, NullLogger<UserProfileService>.Instance,
-            progressionService: new ProgressionService(db));
-        UserDataService data = new(profiles, new LeaderboardService(db), new ScoreService(db, NullLogger<ScoreService>.Instance));
+            progressionService: new ProgressionService(db, TimeProvider.System), timeProvider: TimeProvider.System);
+        UserDataService data = new(profiles, new LeaderboardService(db), new ScoreService(db, NullLogger<ScoreService>.Instance, TimeProvider.System));
         Guid[] order = [players[2].Id, players[1].Id, players[1].Id, players[0].Id];
         List<string> ids = [order[0].ToString(), "invalid", Guid.NewGuid().ToString(), .. order.Skip(1).Select(id => id.ToString())];
         List<Profile> expected = [];

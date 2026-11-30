@@ -15,7 +15,7 @@ namespace JustDanceServer.Tests.Controllers;
 
 public sealed class SavedDancerCardsControllerTests : IDisposable
 {
-    private readonly SessionManager sessions = new(new SecurityService());
+    private readonly SessionManager sessions = new(new SecurityService(), TimeProvider.System);
     private readonly Mock<ISavedDancerCardService> cards = new(MockBehavior.Strict);
     private readonly Mock<IPlayerMetadataService> metadata = new();
     private readonly Guid owner = Guid.NewGuid();

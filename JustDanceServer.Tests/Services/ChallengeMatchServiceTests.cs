@@ -126,7 +126,7 @@ public sealed class ChallengeMatchServiceTests : IAsyncDisposable
         services.AddDbContext<UserDataContext>(options => options.UseSqlite(connection));
         services.AddScoped<IScoreService>(provider => new ScoreService(
             provider.GetRequiredService<UserDataContext>(),
-            NullLogger<ScoreService>.Instance));
+            NullLogger<ScoreService>.Instance, TimeProvider.System));
         services.AddSingleton<TimeProvider>(TimeProvider.System);
         services.AddSingleton(Moq.Mock.Of<IMapService>());
         services.AddScoped<IPlayerActivityService, PlayerActivityService>();

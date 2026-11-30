@@ -22,7 +22,8 @@ public sealed class ClassicProfileService(
     IScoreService scoreService,
     IProgressionService progressionService,
     IPlayerMetadataService metadataService,
-    ILogger<ClassicProfileService> logger) : IClassicProfileService
+    ILogger<ClassicProfileService> logger,
+    TimeProvider timeProvider) : IClassicProfileService
 {
     public async ValueTask<IReadOnlyList<JsonObject>> GetProfilesAsync(IEnumerable<Guid> profileIds)
     {
@@ -119,7 +120,7 @@ public sealed class ClassicProfileService(
         classicProfile.PlatformId = GetString(payload, "platformId") ?? classicProfile.PlatformId;
         classicProfile.Platform = string.IsNullOrWhiteSpace(platform) ? classicProfile.Platform : platform;
         classicProfile.PayloadJson = storedPayload.ToJsonString();
-        classicProfile.UpdatedAt = DateTime.UtcNow;
+        classicProfile.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         profile.Dancercard.Name = classicProfile.Name;
 
         await using IDbContextTransaction? transaction = dbContext.Database.IsRelational()

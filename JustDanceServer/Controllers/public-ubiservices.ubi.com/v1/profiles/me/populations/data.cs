@@ -8,28 +8,29 @@ namespace JustDanceServer.Controllers.public_ubiservices.ubi.com.v1.profiles.me.
 
 [ApiController]
 [Route("v1/profiles/me/populations/data")]
-public class Data : ControllerBase
+public class Data(TimeProvider timeProvider) : ControllerBase
 {
     [HttpPut]
     public IActionResult PutPopulationsData([FromBody] JsonElement body)
     {
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
         if (!body.TryGetProperty("spaceId", out JsonElement spaceIdElement)
             || !Guid.TryParse(spaceIdElement.GetString(), out Guid spaceId))
             return BadRequest("Missing or invalid 'spaceId' field in request body");
 
         if (spaceId == Jdu2020ClientProfiles.SwitchSessionSpaceId
             || spaceId == Jdu2020ClientProfiles.SwitchJmcsConfigurationSpaceId)
-            return Ok(new { populations = CreateJdu2020Populations(spaceId) });
+            return Ok(new { populations = CreateJdu2020Populations(spaceId, now) });
 
         if (ModernJduClientProfiles.TryGetBySpaceId(spaceId, out ModernJduClientProfile? client)
             && client.TargetSpaceId.HasValue)
             return Ok(new { populations = Array.Empty<object>() });
 
         if (spaceId == Jdu2022ClientProfiles.Game.TargetSpaceId)
-            return Ok(new { populations = CreateJdu2022Populations() });
+            return Ok(new { populations = CreateJdu2022Populations(now) });
 
         if (spaceId == Jdu2021ClientProfiles.Game.TargetSpaceId)
-            return Ok(new { populations = new[] { CreateJdu2019Population(spaceId) } });
+            return Ok(new { populations = new[] { CreateJdu2019Population(spaceId, now) } });
 
         if (spaceId == JdNextConstants.SessionSpaceId)
         {
@@ -78,10 +79,10 @@ public class Data : ControllerBase
         ];
     }
 
-    internal static object[] CreateJdu2020Populations(Guid spaceId)
+    internal static object[] CreateJdu2020Populations(Guid spaceId, DateTime now)
     {
         // Captured JD2020 defaults; keep discovery deterministic without per-player experiment state.
-        string assignmentTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        string assignmentTime = now.ToString("yyyy-MM-ddTHH:mm:ssZ");
 
         return CreatePopulations(spaceId,
             ("Disabled", "RecoLineDisplay", assignmentTime),
@@ -91,7 +92,7 @@ public class Data : ControllerBase
             ("NOT_TRACKED", "TRACK_MOVES", assignmentTime));
     }
 
-    internal static object[] CreateJdu2022Populations()
+    internal static object[] CreateJdu2022Populations(DateTime now)
     {
         (string Name, string Subject, object Value)[] values =
         [
@@ -110,7 +111,7 @@ public class Data : ControllerBase
             ("NOT_TRACKED", "TRACK_MOVES", new { })
         ];
 
-        string assignmentTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        string assignmentTime = now.ToString("yyyy-MM-ddTHH:mm:ssZ");
         return
         [
             .. values.Select(value => (object)new
@@ -124,7 +125,7 @@ public class Data : ControllerBase
         ];
     }
 
-    internal static object CreateJdu2019Population(Guid spaceId)
+    internal static object CreateJdu2019Population(Guid spaceId, DateTime now)
     {
         return new
         {
@@ -132,7 +133,7 @@ public class Data : ControllerBase
             obj = new { },
             subject = "RemoteLogs",
             spaceId,
-            assignmentTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            assignmentTime = now.ToString("yyyy-MM-ddTHH:mm:ssZ")
         };
     }
 }

@@ -92,7 +92,7 @@ public sealed class Jdu2022DiscoveryTests
                 parameters.Parameters["us-sdkClientUrlsPlaceholders"].Fields["baseurl_aws"]);
             Assert.Equal("https://{env}public.local.test", aws["Standard"]);
 
-            PopulationDataController populationData = new();
+            PopulationDataController populationData = new(TimeProvider.System);
             JsonElement body = JsonSerializer.SerializeToElement(new { spaceId = client.SpaceId });
             JsonElement response = JsonSerializer.SerializeToElement(
                 Assert.IsType<OkObjectResult>(populationData.PutPopulationsData(body)).Value);
@@ -107,7 +107,7 @@ public sealed class Jdu2022DiscoveryTests
     {
         Guid gameSpaceId = gameYear == 2021 ? Guid.Parse("59f82720-778f-427a-a0bd-e81cb112c044") : Guid.Parse("041c03fa-1735-4ea7-b5fc-c16546d092ca");
         JduEntitiesController entities = new(
-            new ClassicJduDiscoveryService(LocalUrls),
+            new ClassicJduDiscoveryService(LocalUrls, TimeProvider.System),
             new ModernJduDiscoveryService(LocalUrls));
         JsonElement entityResponse = JsonSerializer.SerializeToElement(
             Assert.IsType<OkObjectResult>(entities.GetEntities(gameSpaceId)).Value,
@@ -115,14 +115,14 @@ public sealed class Jdu2022DiscoveryTests
         Assert.Equal(gameSpaceId,
             Assert.Single(entityResponse.GetProperty("entities").EnumerateArray()).GetProperty("spaceId").GetGuid());
 
-        PopulationsController populations = new(new ClassicJduDiscoveryService(LocalUrls));
+        PopulationsController populations = new(new ClassicJduDiscoveryService(LocalUrls, TimeProvider.System), TimeProvider.System);
         JsonElement populationResponse = JsonSerializer.SerializeToElement(
             Assert.IsType<OkObjectResult>(populations.GetPopulations(gameSpaceId.ToString())).Value);
         Assert.Equal(populationCount, populationResponse.GetProperty("populations").GetArrayLength());
         Assert.All(populationResponse.GetProperty("populations").EnumerateArray(),
             population => Assert.Equal(gameSpaceId, population.GetProperty("spaceId").GetGuid()));
 
-        PopulationDataController populationData = new();
+        PopulationDataController populationData = new(TimeProvider.System);
         JsonElement body = JsonSerializer.SerializeToElement(new { spaceId = gameSpaceId });
         JsonElement putResponse = JsonSerializer.SerializeToElement(
             Assert.IsType<OkObjectResult>(populationData.PutPopulationsData(body)).Value);
@@ -134,7 +134,7 @@ public sealed class Jdu2022DiscoveryTests
     [Fact]
     public void PopulationPut_ReturnsCapturedJduAssignments()
     {
-        PopulationDataController controller = new();
+        PopulationDataController controller = new(TimeProvider.System);
         string alternateGuidFormat = Guid.Parse("041c03fa-1735-4ea7-b5fc-c16546d092ca").ToString("B").ToUpperInvariant();
         using JsonDocument body = JsonDocument.Parse($$"""
             {
@@ -153,7 +153,7 @@ public sealed class Jdu2022DiscoveryTests
     [Fact]
     public void PopulationGet_ReturnsAssignmentsForJduSpace()
     {
-        PopulationsController controller = new(new ClassicJduDiscoveryService(LocalUrls));
+        PopulationsController controller = new(new ClassicJduDiscoveryService(LocalUrls, TimeProvider.System), TimeProvider.System);
 
         OkObjectResult result = Assert.IsType<OkObjectResult>(
             controller.GetPopulations(Guid.Parse("041c03fa-1735-4ea7-b5fc-c16546d092ca").ToString()));

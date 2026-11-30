@@ -44,7 +44,7 @@ internal sealed class DiscoveryTestContext : IAsyncDisposable
             catalog.Values.FirstOrDefault(map => map.Song.MapName == name));
         Maps.Setup(value => value.GetSongId(It.IsAny<string>())).Returns((string name) =>
             catalog.Values.Any(map => map.Song.MapName == name) ? StableContentId.Create(name) : null);
-        Scores = new(Db, NullLogger<ScoreService>.Instance);
+        Scores = new(Db, NullLogger<ScoreService>.Instance, TimeProvider.System);
         Activity = new(Db, Maps.Object, Scores, Clock);
         Preferences = new(Db, Maps.Object, Clock);
         Recommendations = new(Db, Maps.Object, Clock);

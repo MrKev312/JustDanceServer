@@ -242,7 +242,7 @@ public sealed class NintendoPlatformTicketVerifierTests
             {
                 AllowUnverifiedPlatformTickets = allowUnverified
             }),
-            NullLogger<NintendoPlatformTicketVerifier>.Instance);
+            NullLogger<NintendoPlatformTicketVerifier>.Instance, TimeProvider.System);
     }
 
     private static Task<VerifiedPlatformTicket?> VerifyAsync(

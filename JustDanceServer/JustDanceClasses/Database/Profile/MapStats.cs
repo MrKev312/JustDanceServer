@@ -13,7 +13,7 @@ public class MapStats
     public int HighScore { get; set; }
     public int PlayCount { get; set; }
     public string Platform { get; set; } = "Unknown";
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
     public bool IsCoopHighScore { get; set; }
 
     public HighscorePerformance HighScorePerformance { get; set; } = new();

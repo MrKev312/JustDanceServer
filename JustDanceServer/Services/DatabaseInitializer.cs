@@ -13,7 +13,8 @@ public interface IDatabaseInitializer
 public sealed class DatabaseInitializer(
     IServiceScopeFactory scopeFactory,
     IMapService mapService,
-    ILogger<DatabaseInitializer> logger) : IDatabaseInitializer
+    ILogger<DatabaseInitializer> logger,
+    TimeProvider timeProvider) : IDatabaseInitializer
 {
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
@@ -51,12 +52,12 @@ public sealed class DatabaseInitializer(
         }
     }
 
-    private static string BackupDatabase(SqliteConnection source)
+    private string BackupDatabase(SqliteConnection source)
     {
         string databasePath = Path.GetFullPath(source.DataSource);
         string backupDirectory = Path.Combine(Path.GetDirectoryName(databasePath)!, "backups");
         Directory.CreateDirectory(backupDirectory);
-        string timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
+        string timestamp = timeProvider.GetUtcNow().UtcDateTime.ToString("yyyyMMdd_HHmmss");
         string backupPath = Path.Combine(backupDirectory, $"backup_{timestamp}.db");
         for (int suffix = 1; File.Exists(backupPath); suffix++)
             backupPath = Path.Combine(backupDirectory, $"backup_{timestamp}_{suffix}.db");

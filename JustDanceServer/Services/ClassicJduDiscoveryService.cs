@@ -11,7 +11,7 @@ public interface IClassicJduDiscoveryService
     ClassicJduEntity CreateEntity(ClassicJduClientProfile profile);
 }
 
-public sealed class ClassicJduDiscoveryService(IOptions<UrlSettings> urlSettings) : IClassicJduDiscoveryService
+public sealed class ClassicJduDiscoveryService(IOptions<UrlSettings> urlSettings, TimeProvider timeProvider) : IClassicJduDiscoveryService
 {
     public ClassicJduPopulation CreatePopulation(ClassicJduClientProfile profile)
     {
@@ -21,7 +21,7 @@ public sealed class ClassicJduDiscoveryService(IOptions<UrlSettings> urlSettings
             Obj = CreateServerInfo(),
             Subject = "server",
             SpaceId = profile.SpaceId,
-            AssignmentTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            AssignmentTime = timeProvider.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ")
         };
     }
 
@@ -32,7 +32,7 @@ public sealed class ClassicJduDiscoveryService(IOptions<UrlSettings> urlSettings
             EntityId = JduConstants.ClassicServerEntityId,
             SpaceId = profile.SpaceId,
             Obj = CreateServerInfo(),
-            LastModified = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            LastModified = timeProvider.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ")
         };
     }
 

@@ -151,7 +151,7 @@ public sealed class PlayerActivityServiceTests
     {
         await using DiscoveryTestContext test = new();
         await test.InitializeAsync();
-        MapCompletionService completions = new(test.Db, test.Scores, new ProgressionService(test.Db), test.Activity);
+        MapCompletionService completions = new(test.Db, test.Scores, new ProgressionService(test.Db, TimeProvider.System), test.Activity);
         MapCompletionResult result = await completions.RecordAsync(new(test.Player, "Alpha", 10000, "switch", false, new(), grantXp));
         Assert.True(result.Score.Success);
         Assert.Equal(grantXp, result.Progression is not null);
@@ -169,7 +169,7 @@ public sealed class PlayerActivityServiceTests
         Mock<IPlayerActivityService> failing = new();
         failing.Setup(value => value.RecordJdNextObservationAsync(test.Player, "Alpha", 10000, "switch", false))
             .ThrowsAsync(new InvalidOperationException("Persistence failed"));
-        MapCompletionService completions = new(test.Db, test.Scores, new ProgressionService(test.Db), failing.Object);
+        MapCompletionService completions = new(test.Db, test.Scores, new ProgressionService(test.Db, TimeProvider.System), failing.Object);
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await completions.RecordAsync(new(test.Player, "Alpha", 10000, "switch", false, new(), true)));
         Assert.Empty(await test.Db.MapScores.AsNoTracking().ToListAsync());

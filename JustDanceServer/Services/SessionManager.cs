@@ -25,11 +25,10 @@ public interface ISessionManager
 
 public class SessionManager(
     ISecurityService securityService,
+    TimeProvider clock,
     IPartyService? partyService = null,
-    TimeProvider? timeProvider = null,
     PresenceService? presence = null) : ISessionManager, IDisposable
 {
-    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private readonly Lock stateLock = new();
     private readonly ConcurrentDictionary<Guid, long> expirationVersions = new();
     private long nextExpirationVersion;
@@ -301,12 +300,13 @@ public class SessionManager(
     }
 }
 
+// Timestamps are always set by SessionManager from its TimeProvider.
 public record Session
 {
     public required Guid SessionId { get; init; }
     public required Guid PlayerId { get; init; }
     public required Guid UbiAppId { get; init; }
-    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
-    public DateTime LastRefreshedAt { get; init; } = DateTime.UtcNow;
-    public DateTime ExpiresAt { get; init; } = DateTime.UtcNow.AddHours(3);
+    public DateTime CreatedAt { get; init; }
+    public DateTime LastRefreshedAt { get; init; }
+    public DateTime ExpiresAt { get; init; }
 }

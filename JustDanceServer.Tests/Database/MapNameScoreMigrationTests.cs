@@ -109,7 +109,7 @@ public sealed class MapNameScoreMigrationTests : IDisposable
         Mock<IMapService> maps = new();
         maps.SetupGet(service => service.Maps).Returns([]);
         DatabaseInitializer initializer = new(provider.GetRequiredService<IServiceScopeFactory>(),
-            maps.Object, NullLogger<DatabaseInitializer>.Instance);
+            maps.Object, NullLogger<DatabaseInitializer>.Instance, TimeProvider.System);
         if (blockBackup)
         {
             await Assert.ThrowsAsync<IOException>(() => initializer.InitializeAsync(CancellationToken.None));

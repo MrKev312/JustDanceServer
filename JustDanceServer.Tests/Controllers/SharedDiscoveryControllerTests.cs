@@ -28,7 +28,7 @@ public sealed class SharedDiscoveryControllerTests
     {
         await using DiscoveryTestContext test = new();
         await test.InitializeAsync();
-        using SessionManager sessions = new(new SecurityService());
+        using SessionManager sessions = new(new SecurityService(), TimeProvider.System);
         DefaultHttpContext http = new();
         FavoritesController controller = new(test.Preferences, sessions) { ControllerContext = new() { HttpContext = http } };
         Assert.IsType<UnauthorizedResult>(await controller.Add("Alpha"));
@@ -52,7 +52,7 @@ public sealed class SharedDiscoveryControllerTests
         await using DiscoveryTestContext test = new();
         await test.InitializeAsync();
         await test.Preferences.SetFavoriteAsync(test.Player, "Alpha", true);
-        using SessionManager sessions = new(new SecurityService());
+        using SessionManager sessions = new(new SecurityService(), TimeProvider.System);
         (string? ticket, Guid sessionId) = sessions.GenerateSession(test.Player, Guid.Parse("613fe1a7-86c6-4fa7-bfb3-230e92ae29d3"), "legacy");
         DefaultHttpContext http = new();
         http.Request.Headers["ubi-sessionid"] = sessionId.ToString();
@@ -101,7 +101,7 @@ public sealed class SharedDiscoveryControllerTests
     {
         await using DiscoveryTestContext test = new();
         await test.InitializeAsync();
-        using SessionManager sessions = new(new SecurityService());
+        using SessionManager sessions = new(new SecurityService(), TimeProvider.System);
         DefaultHttpContext http = new();
         ActivityController controller = new(test.Activity, sessions) { ControllerContext = new() { HttpContext = http } };
         JduMapEndedEntry[] history = JsonSerializer.Deserialize<JduMapEndedEntry[]>($$"""

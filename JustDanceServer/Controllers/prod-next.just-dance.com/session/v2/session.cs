@@ -15,7 +15,8 @@ public class Session(
     ITimingService timingService,
     ISessionManager sessionManager,
     IBundleService bundleService,
-    IPlatformTicketVerifierRegistry platformTicketVerifiers) : ControllerBase
+    IPlatformTicketVerifierRegistry platformTicketVerifiers,
+    TimeProvider timeProvider) : ControllerBase
 {
     [HttpPost("session")]
     [HttpPost("refresh-purchase")]
@@ -129,7 +130,7 @@ public class Session(
                     [
                         new()
                         {
-                            Expiration = DateTimeOffset.UtcNow.AddDays(6968.5).ToUnixTimeSeconds(),
+                            Expiration = timeProvider.GetUtcNow().AddDays(6968.5).ToUnixTimeSeconds(),
                             Claims =
                             [
                                 new("jdplus"),

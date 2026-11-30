@@ -111,6 +111,7 @@ public sealed class Jdu2020DiscoveryTests
             options.HostUrl = "next.local.test";
             options.JduHostUrl = "jdu.local.test";
         });
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IClassicJduDiscoveryService, ClassicJduDiscoveryService>();
         return builder.Build();
     }

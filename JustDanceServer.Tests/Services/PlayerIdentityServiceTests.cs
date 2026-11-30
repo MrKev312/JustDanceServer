@@ -16,7 +16,7 @@ public sealed class PlayerIdentityServiceTests
     public async Task SwitchSubjectLinksJduAndJdPlusToOnePlayer()
     {
         await using UserDataContext context = CreateContext();
-        PlayerIdentityService service = new(context, new PlayerMetadataService(context));
+        PlayerIdentityService service = new(context, new PlayerMetadataService(context, TimeProvider.System), TimeProvider.System);
 
         SessionLoginIdentity jduLogin = await ParseSwitchLogin(
             CreateSwitchToken("73777fcf657c42f9", "0100a0500348a000"),
@@ -59,7 +59,7 @@ public sealed class PlayerIdentityServiceTests
         });
         await context.SaveChangesAsync();
 
-        PlayerIdentityService service = new(context, new PlayerMetadataService(context));
+        PlayerIdentityService service = new(context, new PlayerMetadataService(context, TimeProvider.System), TimeProvider.System);
         ResolvedPlayerIdentity resolved = await service.ResolveOrCreateAsync(await ParseSwitchLogin(
             CreateSwitchToken("73777fcf657c42f9", "0100c2500fc20000"),
             "Current Player"));

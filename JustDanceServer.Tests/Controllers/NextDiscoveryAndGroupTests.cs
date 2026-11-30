@@ -23,7 +23,7 @@ public sealed class NextDiscoveryAndGroupTests
 {
     private readonly Mock<ISessionManager> sessions = new();
     private readonly Mock<IMapService> maps = new();
-    private readonly PartyService parties = new(new UbiServicesNotificationHub());
+    private readonly PartyService parties = new(new UbiServicesNotificationHub(), TimeProvider.System);
     private readonly Session owner = new() { PlayerId = Guid.NewGuid(), SessionId = Guid.NewGuid(), UbiAppId = Guid.NewGuid() };
     private readonly Session guest = new() { PlayerId = Guid.NewGuid(), SessionId = Guid.NewGuid(), UbiAppId = Guid.NewGuid() };
     private readonly Guid mapId = Guid.NewGuid();

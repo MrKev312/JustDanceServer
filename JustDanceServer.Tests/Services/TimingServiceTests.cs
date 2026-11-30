@@ -10,7 +10,7 @@ public class TimingServiceTests
 
     public TimingServiceTests()
     {
-        _timingService = new TimingService();
+        _timingService = new TimingService(TimeProvider.System);
     }
 
     [Fact]

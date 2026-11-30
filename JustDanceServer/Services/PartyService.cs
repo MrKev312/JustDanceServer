@@ -60,7 +60,7 @@ public interface IPartyService
     bool Delete(Guid partyId, Guid actor);
 }
 
-public sealed class PartyService(IUbiServicesNotificationHub notifications, TimeProvider? timeProvider = null) : IPartyService
+public sealed class PartyService(IUbiServicesNotificationHub notifications, TimeProvider clock) : IPartyService
 {
     public const int MaximumMembers = 6;
     private static readonly TimeSpan DefaultLifetime = TimeSpan.FromMinutes(30);
@@ -70,7 +70,6 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications, Time
     private readonly Lock stateLock = new();
     private readonly Dictionary<Guid, PartyState> parties = [];
     private readonly Dictionary<Guid, Guid> partyByProfile = [];
-    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 

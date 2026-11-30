@@ -19,7 +19,7 @@ public sealed class FriendServiceTests
         context.Profiles.AddRange(jduPlayer, jdPlusPlayer);
         await context.SaveChangesAsync();
 
-        FriendService service = new(context, new UbiServicesNotificationHub());
+        FriendService service = new(context, new UbiServicesNotificationHub(), TimeProvider.System);
         Assert.True(await service.SendInviteAsync(jduPlayer.Id, jdPlusPlayer.Id));
 
         FriendRelationship sent = Assert.Single(
@@ -49,7 +49,7 @@ public sealed class FriendServiceTests
         context.Profiles.AddRange(first, second);
         await context.SaveChangesAsync();
 
-        FriendService service = new(context, new UbiServicesNotificationHub());
+        FriendService service = new(context, new UbiServicesNotificationHub(), TimeProvider.System);
         Assert.True(await service.SendInviteAsync(first.Id, second.Id));
         Assert.True(await service.SendInviteAsync(second.Id, first.Id));
 
@@ -70,7 +70,7 @@ public sealed class FriendServiceTests
         using var sent = hub.Subscribe(sender.Id, ["FRIENDS_RELATIONSHIP_UPDATE"], []);
         using var received = hub.Subscribe(recipient.Id, ["FRIENDS_RELATIONSHIP_UPDATE"], []);
         using var unrelated = hub.Subscribe(Guid.NewGuid(), [], []);
-        FriendService service = new(context, hub);
+        FriendService service = new(context, hub, TimeProvider.System);
 
         Assert.True(await service.SendInviteAsync(sender.Id, recipient.Id));
         AssertNotification(sent, recipient.Id, "PendingSentInvite");

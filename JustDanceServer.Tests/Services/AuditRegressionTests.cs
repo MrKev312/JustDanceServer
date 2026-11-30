@@ -27,7 +27,7 @@ public sealed class AuditRegressionTests
     [Fact]
     public async Task EmptySessionAndPublicAppIdCannotRecoverAnotherPlayersSession()
     {
-        SessionManager sessions = new(new SecurityService());
+        SessionManager sessions = new(new SecurityService(), TimeProvider.System);
         Guid victim = Guid.NewGuid();
         (string? ticket, Guid sessionId) = sessions.GenerateSession(victim, JdNextConstants.SwitchApplicationId, "audit-victim");
         try
@@ -35,7 +35,7 @@ public sealed class AuditRegressionTests
             Mock<IBundleService> bundles = new();
             bundles.Setup(value => value.GetAllClaims()).Returns([]);
             Mock<IPlatformTicketVerifierRegistry> verifier = new(MockBehavior.Strict);
-            PurchaseController controller = new(new TimingService(), sessions, bundles.Object, verifier.Object)
+            PurchaseController controller = new(new TimingService(TimeProvider.System), sessions, bundles.Object, verifier.Object, TimeProvider.System)
             {
                 ControllerContext = new() { HttpContext = new DefaultHttpContext() }
             };
@@ -76,7 +76,7 @@ public sealed class AuditRegressionTests
         await db.SaveChangesAsync();
         using JsonDocument body = JsonDocument.Parse("{}");
         var forged = new SessionLoginIdentity("ubisoft-login", victim.Ticket, "uplay", victim.Ticket, "Attacker", victim.Ticket);
-        PlayerIdentityService identities = new(db, new PlayerMetadataService(db));
+        PlayerIdentityService identities = new(db, new PlayerMetadataService(db, TimeProvider.System), TimeProvider.System);
         ResolvedPlayerIdentity resolved = await identities.ResolveOrCreateAsync(forged!);
         Assert.NotEqual(victim.Id, resolved.ProfileId);
         Assert.Equal("ubisoft-login", (await db.PlatformIdentities.SingleAsync()).Provider);
@@ -116,10 +116,10 @@ public sealed class AuditRegressionTests
         Profile player = NewProfile("Player");
         db.Profiles.Add(player);
         await db.SaveChangesAsync();
-        UserProfileService profiles = new(db, NullLogger<UserProfileService>.Instance);
-        ScoreService scores = new(db, NullLogger<ScoreService>.Instance);
+        UserProfileService profiles = new(db, NullLogger<UserProfileService>.Instance, TimeProvider.System);
+        ScoreService scores = new(db, NullLogger<ScoreService>.Instance, TimeProvider.System);
         UserDataService data = new(profiles, new LeaderboardService(db), scores);
-        SessionManager sessions = new(new SecurityService());
+        SessionManager sessions = new(new SecurityService(), TimeProvider.System);
         (string? ticket, Guid sessionId) = sessions.GenerateSession(player.Id, JdNextConstants.SwitchApplicationId, "audit-playlist");
         try
         {
@@ -154,7 +154,7 @@ public sealed class AuditRegressionTests
     [Fact]
     public void RemovingOlderSessionPreservesNewerApplicationLookup()
     {
-        SessionManager sessions = new(new SecurityService());
+        SessionManager sessions = new(new SecurityService(), TimeProvider.System);
         (_, Guid sessionId) = sessions.GenerateSession(Guid.NewGuid(), JdNextConstants.SwitchApplicationId, "audit-first");
         (string ticket, Guid sessionId) second = sessions.GenerateSession(Guid.NewGuid(), JdNextConstants.SwitchApplicationId, "audit-second");
         try
@@ -183,14 +183,14 @@ public sealed class AuditRegressionTests
         db.Profiles.AddRange(attacker, victim);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        UserDataService data = new(new UserProfileService(db, NullLogger<UserProfileService>.Instance),
-            new LeaderboardService(db), new ScoreService(db, NullLogger<ScoreService>.Instance));
-        SessionManager sessions = new(new SecurityService());
+        UserDataService data = new(new UserProfileService(db, NullLogger<UserProfileService>.Instance, TimeProvider.System),
+            new LeaderboardService(db), new ScoreService(db, NullLogger<ScoreService>.Instance, TimeProvider.System));
+        SessionManager sessions = new(new SecurityService(), TimeProvider.System);
         (string? ticket, Guid sessionId) = sessions.GenerateSession(attacker.Id, JdNextConstants.SwitchApplicationId, "audit-patch");
         try
         {
             var controller = new JustDanceServer.Controllers.prod_next.just_dance.com.progression.v1.ProfileEndpoint(
-                data, sessions, new PlayerMetadataService(db));
+                data, sessions, new PlayerMetadataService(db, TimeProvider.System));
             IActionResult result = await controller.UpdateProfileAsync(
                 new DancerCard { Id = victim.Id, Name = "Overwritten" }, sessionId.ToString());
             Assert.IsType<OkObjectResult>(result);

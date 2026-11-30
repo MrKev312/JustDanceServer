@@ -41,7 +41,7 @@ public sealed class SocialApiTests
         sessions.Setup(value => value.TryGetSessionById(invitee.SessionId, out second)).Returns(true);
         friends.Setup(value => value.GetRelationshipsAsync(owner.PlayerId)).ReturnsAsync([new(invitee.PlayerId, "Friends")]);
         friends.Setup(value => value.GetRelationshipsAsync(invitee.PlayerId)).ReturnsAsync([new(owner.PlayerId, "Friends")]);
-        parties = new(hub);
+        parties = new(hub, TimeProvider.System);
         presence = new(parties, TimeProvider.System);
         social = new(friends.Object, parties, hub, TimeProvider.System, NullLogger<SocialNotificationService>.Instance);
     }

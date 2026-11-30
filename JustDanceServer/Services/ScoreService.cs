@@ -13,10 +13,8 @@ namespace JustDanceServer.Services;
 public sealed class ScoreService(
     UserDataContext dbContext,
     ILogger<ScoreService> logger,
-    TimeProvider? timeProvider = null) : IScoreService
+    TimeProvider timeProvider) : IScoreService
 {
-    private readonly TimeProvider timeProvider = timeProvider ?? TimeProvider.System;
-
     public async ValueTask<List<MapStats>> GetHighScoresByProfileIdAsync(Guid profileId)
         => await dbContext.MapScores.AsNoTracking()
             .Where(score => score.ProfileId == profileId)
@@ -260,7 +258,7 @@ public sealed class ScoreService(
         Guid playerId,
         Guid playlistId)
     {
-        string updatedAt = DateTime.UtcNow.ToString("O");
+        string updatedAt = timeProvider.GetUtcNow().UtcDateTime.ToString("O");
         try
         {
             SqliteConnection connection = (SqliteConnection)dbContext.Database.GetDbConnection();
@@ -329,7 +327,7 @@ public sealed class ScoreService(
             {
                 ProfileId = playerId,
                 PlaylistId = playlistId,
-                UpdatedAt = DateTime.UtcNow,
+                UpdatedAt = timeProvider.GetUtcNow().UtcDateTime,
                 HighScore = score,
                 PlayCount = 1,
                 Platform = NormalizePlatform(playlistStats.Platform),
@@ -340,7 +338,7 @@ public sealed class ScoreService(
         {
             if (isNewHighScore)
             {
-                existingScore.UpdatedAt = DateTime.UtcNow;
+                existingScore.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
                 existingScore.HighScore = score;
                 existingScore.Platform = NormalizePlatform(playlistStats.Platform);
                 existingScore.HighScorePerMap = playlistStats.HighScorePerMap;

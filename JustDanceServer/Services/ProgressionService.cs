@@ -48,7 +48,7 @@ public interface IProgressionService
         int pullCount);
 }
 
-public sealed class ProgressionService(UserDataContext dbContext) : IProgressionService
+public sealed class ProgressionService(UserDataContext dbContext, TimeProvider timeProvider) : IProgressionService
 {
     public async ValueTask<ProgressionSnapshot> GetAsync(
         Guid profileId,
@@ -65,7 +65,8 @@ public sealed class ProgressionService(UserDataContext dbContext) : IProgression
             .Select(value => new PlayerGachaState
             {
                 Rank = value.Rank,
-                PullCount = value.PullCount
+                PullCount = value.PullCount,
+                UpdatedAt = value.UpdatedAt
             })
             .FirstOrDefaultAsync();
 
@@ -89,7 +90,7 @@ public sealed class ProgressionService(UserDataContext dbContext) : IProgression
         progression.Xp = Math.Max(0, xp);
         progression.Level = Math.Max(1, level);
         progression.Prestige = Math.Max(0, prestige);
-        progression.UpdatedAt = DateTime.UtcNow;
+        progression.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         await dbContext.SaveChangesAsync();
         return progression;
     }
@@ -102,7 +103,7 @@ public sealed class ProgressionService(UserDataContext dbContext) : IProgression
         PlayerProgression progression = await GetOrCreateAsync(profileId, family);
         int earnedXp = Math.Clamp(score, 0, 13_333) / 100;
         progression.Xp += earnedXp;
-        progression.UpdatedAt = DateTime.UtcNow;
+        progression.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         await dbContext.SaveChangesAsync();
         return progression;
     }
@@ -133,7 +134,8 @@ public sealed class ProgressionService(UserDataContext dbContext) : IProgression
                 ProfileId = profileId,
                 Family = family,
                 UnlockKey = unlockKey,
-                Source = source
+                Source = source,
+                AcquiredAt = timeProvider.GetUtcNow().UtcDateTime
             });
         }
 
@@ -175,7 +177,7 @@ public sealed class ProgressionService(UserDataContext dbContext) : IProgression
             dbContext.PlayerQuestProgress.Add(state);
         }
 
-        DateTime now = DateTime.UtcNow;
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
         state.Progress = Math.Max(0, progress);
         state.CompletedAt = completed ? state.CompletedAt ?? now : null;
         state.ClaimedAt = completed && claimed ? state.ClaimedAt ?? now : null;
@@ -200,7 +202,7 @@ public sealed class ProgressionService(UserDataContext dbContext) : IProgression
 
         state.Rank = Math.Max(0, rank);
         state.PullCount = Math.Max(0, pullCount);
-        state.UpdatedAt = DateTime.UtcNow;
+        state.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         await dbContext.SaveChangesAsync();
         return state;
     }
@@ -226,7 +228,8 @@ public sealed class ProgressionService(UserDataContext dbContext) : IProgression
             Family = family,
             Xp = family == ProgressionFamily.JDPlus ? profile.CurrentXP : 1,
             Level = family == ProgressionFamily.JDPlus ? profile.CurrentLevel : 1,
-            Prestige = family == ProgressionFamily.JDPlus ? profile.PrestigeGrade : 0
+            Prestige = family == ProgressionFamily.JDPlus ? profile.PrestigeGrade : 0,
+            UpdatedAt = timeProvider.GetUtcNow().UtcDateTime
         };
         if (track)
             dbContext.PlayerProgressions.Add(progression);

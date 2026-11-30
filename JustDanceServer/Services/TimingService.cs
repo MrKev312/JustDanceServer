@@ -6,7 +6,7 @@ public interface ITimingService
     string TimeString(DateTime time);
 }
 
-public class TimingService : ITimingService
+public class TimingService(TimeProvider timeProvider) : ITimingService
 {
     public string TimeString(DateTime time)
     {
@@ -15,6 +15,6 @@ public class TimingService : ITimingService
 
     public string ServerTime()
     {
-        return TimeString(DateTime.UtcNow);
+        return TimeString(timeProvider.GetUtcNow().UtcDateTime);
     }
 }

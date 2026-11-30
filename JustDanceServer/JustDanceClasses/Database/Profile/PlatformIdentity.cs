@@ -15,5 +15,5 @@ public sealed class PlatformIdentity
     public string PlatformType { get; set; } = string.Empty;
     public string IdOnPlatform { get; set; } = string.Empty;
     public string NameOnPlatform { get; set; } = string.Empty;
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
 }

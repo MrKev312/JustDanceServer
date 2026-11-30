@@ -90,7 +90,7 @@ public sealed class Jdu2019ApplicationConfigurationTests
     public void Jdu2019Entities_ReturnConfiguredJmcsHostForCapturedSpace()
     {
         JduEntitiesController controller = new(
-            new ClassicJduDiscoveryService(LocalUrls),
+            new ClassicJduDiscoveryService(LocalUrls, TimeProvider.System),
             new ModernJduDiscoveryService(LocalUrls));
 
         OkObjectResult result = Assert.IsType<OkObjectResult>(
@@ -114,7 +114,7 @@ public sealed class Jdu2019ApplicationConfigurationTests
     public void Jdu2019PopulationGet_ReturnsCapturedRemoteLogAssignment(string spaceIdText)
     {
         Guid spaceId = Guid.Parse(spaceIdText);
-        PopulationsController controller = new(new ClassicJduDiscoveryService(LocalUrls));
+        PopulationsController controller = new(new ClassicJduDiscoveryService(LocalUrls, TimeProvider.System), TimeProvider.System);
 
         OkObjectResult result = Assert.IsType<OkObjectResult>(
             controller.GetPopulations(spaceId.ToString()));

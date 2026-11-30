@@ -15,7 +15,7 @@ public sealed class ProgressionServiceTests
         Profile profile = CreateProfile();
         context.Profiles.Add(profile);
         await context.SaveChangesAsync();
-        ProgressionService service = new(context);
+        ProgressionService service = new(context, TimeProvider.System);
 
         await service.SetProgressionAsync(profile.Id, ProgressionFamily.JDPlus, 900, 5, 1);
         await service.SetProgressionAsync(profile.Id, ProgressionFamily.JDUnlimited, 40, 2, 0);
@@ -46,7 +46,7 @@ public sealed class ProgressionServiceTests
         Profile profile = CreateProfile();
         context.Profiles.Add(profile);
         await context.SaveChangesAsync();
-        ProgressionService service = new(context);
+        ProgressionService service = new(context, TimeProvider.System);
 
         await service.RecordMapCompletionAsync(profile.Id, ProgressionFamily.JDUnlimited, 12_000);
 
@@ -63,7 +63,7 @@ public sealed class ProgressionServiceTests
         Profile profile = CreateProfile();
         context.Profiles.Add(profile);
         await context.SaveChangesAsync();
-        ProgressionService service = new(context);
+        ProgressionService service = new(context, TimeProvider.System);
 
         await service.SetQuestProgressAsync(
             profile.Id,

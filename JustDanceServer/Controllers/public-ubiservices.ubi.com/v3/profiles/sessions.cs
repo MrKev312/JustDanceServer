@@ -15,7 +15,8 @@ public class Sessions(
     IPlayerIdentityService playerIdentityService,
     ISessionLoginIdentityParser loginIdentityParser,
     ITimingService timingService,
-    ISessionManager sessionManager) : ControllerBase
+    ISessionManager sessionManager,
+    TimeProvider timeProvider) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> PostSessions([FromBody] JsonElement body)
@@ -68,7 +69,7 @@ public class Sessions(
         string sessionKey = Convert.ToBase64String(sessionKeyBytes);
 
         // Current time
-        DateTime now = DateTime.UtcNow;
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
 
         // Calculate expiration time from session manager
         DateTime expiration = now.Add(sessionManager.SessionExpirationTimeSpan);

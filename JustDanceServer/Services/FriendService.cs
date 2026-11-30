@@ -19,7 +19,8 @@ public interface IFriendService
 
 public sealed class FriendService(
     UserDataContext dbContext,
-    IUbiServicesNotificationHub notifications) : IFriendService
+    IUbiServicesNotificationHub notifications,
+    TimeProvider timeProvider) : IFriendService
 {
     public async ValueTask<IReadOnlyList<FriendRelationship>> GetRelationshipsAsync(Guid profileId)
     {
@@ -53,7 +54,9 @@ public sealed class FriendService(
                 FirstProfileId = first,
                 SecondProfileId = second,
                 RequestedByProfileId = profileId,
-                State = FriendshipState.Pending
+                State = FriendshipState.Pending,
+                CreatedAt = timeProvider.GetUtcNow().UtcDateTime,
+                UpdatedAt = timeProvider.GetUtcNow().UtcDateTime
             };
             dbContext.Friendships.Add(friendship);
             added = true;
@@ -64,7 +67,7 @@ public sealed class FriendService(
         {
             // Crossing invitations are equivalent to accepting the existing one.
             friendship.State = FriendshipState.Accepted;
-            friendship.UpdatedAt = DateTime.UtcNow;
+            friendship.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
             changed = true;
         }
 
@@ -83,7 +86,7 @@ public sealed class FriendService(
                 && friendship.RequestedByProfileId != profileId)
             {
                 friendship.State = FriendshipState.Accepted;
-                friendship.UpdatedAt = DateTime.UtcNow;
+                friendship.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
                 await dbContext.SaveChangesAsync();
                 changed = true;
             }
@@ -110,7 +113,7 @@ public sealed class FriendService(
             return false;
 
         friendship.State = FriendshipState.Accepted;
-        friendship.UpdatedAt = DateTime.UtcNow;
+        friendship.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
 
         await dbContext.SaveChangesAsync();
         PublishRelationshipUpdate(friendship);
@@ -130,7 +133,7 @@ public sealed class FriendService(
             dbContext.Friendships.Remove(friendship);
             await dbContext.SaveChangesAsync();
 
-            DateTime modifiedAt = DateTime.UtcNow;
+            DateTime modifiedAt = timeProvider.GetUtcNow().UtcDateTime;
             PublishRelationshipUpdate(profileId, friendProfileId, "NoRelationship", modifiedAt);
             PublishRelationshipUpdate(friendProfileId, profileId, "NoRelationship", modifiedAt);
         }

@@ -15,7 +15,7 @@ public interface IPlayerMetadataService
         string? locale = null);
 }
 
-public sealed class PlayerMetadataService(UserDataContext dbContext) : IPlayerMetadataService
+public sealed class PlayerMetadataService(UserDataContext dbContext, TimeProvider timeProvider) : IPlayerMetadataService
 {
     public async ValueTask<PlayerMetadata> GetAsync(Guid profileId)
     {
@@ -34,7 +34,8 @@ public sealed class PlayerMetadataService(UserDataContext dbContext) : IPlayerMe
         {
             ProfileId = profileId,
             CountryCode = NormalizeCountryCode(profile.Dancercard.Country),
-            CountryId = classic?.CountryId ?? 0
+            CountryId = classic?.CountryId ?? 0,
+            LastSeenAt = timeProvider.GetUtcNow().UtcDateTime
         };
     }
 
@@ -65,7 +66,7 @@ public sealed class PlayerMetadataService(UserDataContext dbContext) : IPlayerMe
             metadata.CountryId = Math.Max(0, countryId.Value);
         if (!string.IsNullOrWhiteSpace(locale))
             metadata.Locale = locale.Trim();
-        metadata.LastSeenAt = DateTime.UtcNow;
+        metadata.LastSeenAt = timeProvider.GetUtcNow().UtcDateTime;
         await dbContext.SaveChangesAsync();
         return metadata;
     }

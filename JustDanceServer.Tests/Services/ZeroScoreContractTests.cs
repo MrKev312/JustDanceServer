@@ -31,8 +31,8 @@ public sealed class ZeroScoreContractTests
         const string mapName = "TestMap";
         db.Profiles.Add(new Profile { Id = player, Dancercard = new() { Id = player, Name = "Player" } });
         await db.SaveChangesAsync();
-        ScoreService scores = new(db, NullLogger<ScoreService>.Instance);
-        ProgressionService progression = new(db);
+        ScoreService scores = new(db, NullLogger<ScoreService>.Instance, TimeProvider.System);
+        ProgressionService progression = new(db, TimeProvider.System);
         if (hasScore)
         {
             await scores.RecordMapPlayAsync(new(), 12000, player, mapName, "switch");
@@ -44,12 +44,12 @@ public sealed class ZeroScoreContractTests
         db.ChangeTracker.Clear();
         string before = await SnapshotAsync(db);
         UserDataService data = new(new UserProfileService(db, NullLogger<UserProfileService>.Instance,
-            progressionService: progression), new LeaderboardService(db), scores);
+            progressionService: progression, timeProvider: TimeProvider.System), new LeaderboardService(db), scores);
         Mock<IMapService> maps = new();
         string resolvedName = mapName;
         maps.Setup(value => value.TryGetMapName(song, out resolvedName)).Returns(true);
         maps.Setup(value => value.GetSongId(mapName)).Returns(song);
-        SessionManager sessions = new(new SecurityService());
+        SessionManager sessions = new(new SecurityService(), TimeProvider.System);
         (string? ticket, Guid sessionId) = sessions.GenerateSession(player, JdNextConstants.SwitchApplicationId, "zero-score");
         try
         {

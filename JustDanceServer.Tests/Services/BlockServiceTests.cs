@@ -28,9 +28,9 @@ public sealed class BlockServiceTests : IAsyncLifetime
         await db.Database.EnsureCreatedAsync();
         db.Profiles.AddRange(NewProfile(first), NewProfile(second));
         await db.SaveChangesAsync();
-        parties = new(hub);
+        parties = new(hub, TimeProvider.System);
         blocks = new(db, parties, hub, TimeProvider.System);
-        friends = new(db, hub);
+        friends = new(db, hub, TimeProvider.System);
     }
 
     [Fact]

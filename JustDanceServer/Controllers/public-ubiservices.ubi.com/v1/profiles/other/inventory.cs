@@ -6,7 +6,7 @@ namespace JustDanceServer.Controllers.public_ubiservices.ubi.com.v1.profiles.oth
 
 [ApiController]
 [Route("v1/profiles/{guid:guid}/inventory")]
-public class Inventory(ILockerItemsService lockerItemsService) : ControllerBase
+public class Inventory(ILockerItemsService lockerItemsService, TimeProvider timeProvider) : ControllerBase
 {
     [HttpGet(Name = "GetInventory")]
     public IActionResult GetInventory([FromRoute] Guid guid)
@@ -17,7 +17,7 @@ public class Inventory(ILockerItemsService lockerItemsService) : ControllerBase
             {
                 ItemId = itemId,
                 Quantity = 1,
-                LastModified = DateTime.UtcNow - TimeSpan.FromDays(1),
+                LastModified = timeProvider.GetUtcNow().UtcDateTime - TimeSpan.FromDays(1),
             })]
         };
 

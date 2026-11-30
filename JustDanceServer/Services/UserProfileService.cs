@@ -11,6 +11,7 @@ namespace JustDanceServer.Services;
 public sealed class UserProfileService(
     UserDataContext dbContext,
     ILogger<UserProfileService> logger,
+    TimeProvider timeProvider,
     IBundleService? bundleService = null,
     IProgressionService? progressionService = null,
     ISocialNotificationService? social = null) : IUserProfileService
@@ -134,7 +135,7 @@ public sealed class UserProfileService(
             if (primary is not null)
             {
                 primary.CosmeticsJson = JsonSerializer.Serialize(stored.Dancercard);
-                primary.UpdatedAt = DateTime.UtcNow;
+                primary.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
             }
 
             await dbContext.SaveChangesAsync();

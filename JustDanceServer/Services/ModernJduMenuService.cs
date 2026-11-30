@@ -15,9 +15,8 @@ public sealed class ModernJduMenuService(
     IMapService mapService,
     IPlaylistService playlistService,
     IEditorialService editorialService,
-    TimeProvider? timeProvider = null) : IModernJduMenuService
+    TimeProvider clock) : IModernJduMenuService
 {
-    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     public const string PlaceholderText = "this is a test";
 
     public JduHomeDataResponse CreateHomeData(EditorialAudience audience)

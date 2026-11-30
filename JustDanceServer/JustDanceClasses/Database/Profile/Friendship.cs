@@ -17,6 +17,6 @@ public sealed class Friendship
     public Guid SecondProfileId { get; set; }
     public Guid RequestedByProfileId { get; set; }
     public FriendshipState State { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
 }

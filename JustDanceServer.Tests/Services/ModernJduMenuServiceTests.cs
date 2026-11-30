@@ -39,7 +39,7 @@ public sealed class ModernJduMenuServiceTests
         ModernJduMenuService service = new(
             mapService.Object,
             playlistService.Object,
-            CreateEditorialService());
+            CreateEditorialService(), TimeProvider.System);
 
         JduHomeDataResponse home = service.CreateHomeData(new EditorialAudience(EditorialProduct.JDUnlimited, 2022, "switch"));
         JduPlaylistDbResponse playlistDatabase = service.CreatePlaylistDatabase();
@@ -75,7 +75,7 @@ public sealed class ModernJduMenuServiceTests
         sharedMenus.Setup(value => value.GetRowsAsync(It.IsAny<string>(), It.IsAny<PlayerRequestContext>()))
             .ReturnsAsync([]);
         ModernJduPlaylistsController controller = new(
-            new ModernJduMenuService(mapService.Object, playlistService.Object, CreateEditorialService()),
+            new ModernJduMenuService(mapService.Object, playlistService.Object, CreateEditorialService(), TimeProvider.System),
             sharedMenus.Object, Mock.Of<ISessionManager>())
         { ControllerContext = new() { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() } };
 
@@ -110,7 +110,7 @@ public sealed class ModernJduMenuServiceTests
         JduAnthologyCarouselContentResponse anthology = new ModernJduMenuService(
             mapService.Object,
             playlistService.Object,
-            CreateEditorialService()).CreateAnthologyCarousel();
+            CreateEditorialService(), TimeProvider.System).CreateAnthologyCarousel();
 
         Assert.Equal(12, anthology.Categories[0].Items.Length);
     }
@@ -129,7 +129,7 @@ public sealed class ModernJduMenuServiceTests
         JduPlaylistDbResponse response = new ModernJduMenuService(
             mapService.Object,
             playlistService.Object,
-            CreateEditorialService())
+            CreateEditorialService(), TimeProvider.System)
             .CreatePlaylistDatabase(2);
 
         Assert.Equal(["One", "Two"], response.Db[playlistId.ToString("D")].Maps);

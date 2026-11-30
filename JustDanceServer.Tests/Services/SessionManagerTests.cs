@@ -29,7 +29,7 @@ public class SessionManagerTests : IDisposable
     public void QueuedOldExpirationCannotDeleteARefreshedSession()
     {
         ManualTimerProvider clock = new();
-        using SessionManager sessions = new(_mockSecurityService.Object, timeProvider: clock);
+        using SessionManager sessions = new(_mockSecurityService.Object, clock);
         Guid player = Guid.NewGuid(), app = Guid.NewGuid();
         (string? ticket, Guid sessionId) = sessions.GenerateOrRefreshSession(player, app, "refresh");
         Action oldCallback = clock.Callbacks[0];
@@ -70,7 +70,7 @@ public class SessionManagerTests : IDisposable
 
         _mockSecurityService.Setup(s => s.Secret256bit).Returns(_testSecretKey);
 
-        _sessionManager = new SessionManager(_mockSecurityService.Object);
+        _sessionManager = new SessionManager(_mockSecurityService.Object, TimeProvider.System);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public class SessionManagerTests : IDisposable
     public void RemoveSessionNotifiesPartyAfterThePlayersLastConnectionCloses()
     {
         Mock<IPartyService> parties = new();
-        SessionManager sessions = new(_mockSecurityService.Object, parties.Object);
+        SessionManager sessions = new(_mockSecurityService.Object, TimeProvider.System, parties.Object);
         Guid playerId = Guid.NewGuid();
         (_, Guid first) = sessions.GenerateSession(playerId, Guid.NewGuid(), "identity-one");
         (_, Guid second) = sessions.GenerateSession(playerId, Guid.NewGuid(), "identity-two");

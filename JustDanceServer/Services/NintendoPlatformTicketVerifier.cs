@@ -15,7 +15,8 @@ namespace JustDanceServer.Services;
 public sealed class NintendoPlatformTicketVerifier(
     IHttpClientFactory httpClientFactory,
     IOptions<PlatformAuthenticationSettings> settings,
-    ILogger<NintendoPlatformTicketVerifier> logger) : IPlatformTicketVerifier
+    ILogger<NintendoPlatformTicketVerifier> logger,
+    TimeProvider timeProvider) : IPlatformTicketVerifier
 {
     private static readonly TimeSpan KeySetLifetime = TimeSpan.FromHours(6);
     private readonly ConcurrentDictionary<Uri, CachedKeySet> keySets = new();
@@ -211,7 +212,7 @@ public sealed class NintendoPlatformTicketVerifier(
     {
         if (!forceRefresh
             && keySets.TryGetValue(keySetUri, out CachedKeySet? cached)
-            && cached.ExpiresAt > DateTimeOffset.UtcNow)
+            && cached.ExpiresAt > timeProvider.GetUtcNow())
         {
             return cached.Keys;
         }
@@ -221,7 +222,7 @@ public sealed class NintendoPlatformTicketVerifier(
         {
             if (!forceRefresh
                 && keySets.TryGetValue(keySetUri, out cached)
-                && cached.ExpiresAt > DateTimeOffset.UtcNow)
+                && cached.ExpiresAt > timeProvider.GetUtcNow())
             {
                 return cached.Keys;
             }
@@ -244,7 +245,7 @@ public sealed class NintendoPlatformTicketVerifier(
             if (keys.Length == 0)
                 throw new SecurityTokenInvalidSigningKeyException("Nintendo JWK set is empty");
 
-            CachedKeySet replacement = new(keys, DateTimeOffset.UtcNow.Add(KeySetLifetime));
+            CachedKeySet replacement = new(keys, timeProvider.GetUtcNow().Add(KeySetLifetime));
             keySets[keySetUri] = replacement;
             return replacement.Keys;
         }

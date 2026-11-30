@@ -215,7 +215,7 @@ public sealed class ClassicJduBootstrapTests
             CDNUrl = "next.local.test"
         });
         JduEntitiesController controller = new(
-            new ClassicJduDiscoveryService(urls),
+            new ClassicJduDiscoveryService(urls, TimeProvider.System),
             new ModernJduDiscoveryService(urls));
 
         HttpGetAttribute route = Assert.Single(typeof(JduEntitiesController)
@@ -265,7 +265,7 @@ public sealed class ClassicJduBootstrapTests
         ClassicJduDiscoveryService service = new(Options.Create(new UrlSettings
         {
             JduHostUrl = "jdu.local.test"
-        }));
+        }), TimeProvider.System);
 
         ClassicJduPopulation population = service.CreatePopulation(ClassicJduClientProfiles.GetClient(2018, JduPlatform.NintendoSwitch));
         ClassicJduEntity entity = service.CreateEntity(ClassicJduClientProfiles.GetClient(2018, JduPlatform.NintendoSwitch));

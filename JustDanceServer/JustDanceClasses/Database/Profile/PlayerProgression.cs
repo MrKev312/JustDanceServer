@@ -13,7 +13,7 @@ public sealed class PlayerProgression
     public int Xp { get; set; } = 1;
     public int Level { get; set; } = 1;
     public int Prestige { get; set; }
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
 }
 
 public sealed class PlayerUnlock
@@ -22,7 +22,7 @@ public sealed class PlayerUnlock
     public ProgressionFamily Family { get; set; }
     public string UnlockKey { get; set; } = string.Empty;
     public string Source { get; set; } = string.Empty;
-    public DateTime AcquiredAt { get; set; } = DateTime.UtcNow;
+    public DateTime AcquiredAt { get; set; }
 }
 
 public sealed class PlayerQuestProgress
@@ -33,7 +33,7 @@ public sealed class PlayerQuestProgress
     public int Progress { get; set; }
     public DateTime? CompletedAt { get; set; }
     public DateTime? ClaimedAt { get; set; }
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
 }
 
 public sealed class PlayerGachaState
@@ -42,7 +42,7 @@ public sealed class PlayerGachaState
     public ProgressionFamily Family { get; set; }
     public int Rank { get; set; }
     public int PullCount { get; set; }
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
 }
 
 public sealed class PlayerMetadata
@@ -51,5 +51,5 @@ public sealed class PlayerMetadata
     public string CountryCode { get; set; } = "NL";
     public int CountryId { get; set; }
     public string Locale { get; set; } = "en-US";
-    public DateTime LastSeenAt { get; set; } = DateTime.UtcNow;
+    public DateTime LastSeenAt { get; set; }
 }

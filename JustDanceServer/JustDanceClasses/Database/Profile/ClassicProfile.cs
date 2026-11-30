@@ -20,5 +20,5 @@ public sealed class ClassicProfile
     public string PlatformId { get; set; } = string.Empty;
     public string Platform { get; set; } = string.Empty;
     public string PayloadJson { get; set; } = "{}";
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
 }

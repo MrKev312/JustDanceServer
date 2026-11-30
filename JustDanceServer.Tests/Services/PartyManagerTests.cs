@@ -4,7 +4,7 @@ namespace JustDanceServer.Tests.Services;
 
 public sealed class PartyServiceTests
 {
-    private readonly PartyService parties = new(new UbiServicesNotificationHub());
+    private readonly PartyService parties = new(new UbiServicesNotificationHub(), TimeProvider.System);
 
     [Fact]
     public void CreateBuildsAnOwnedParty()

@@ -321,7 +321,7 @@ public class SessionsControllerTests
                     }))]),
                 Mock.Of<IBasicCredentialVerifier>(verifier => verifier.Verify("test@gmail.com", "test") == true)),
             timingService,
-            sessionManager)
+            sessionManager, TimeProvider.System)
         {
             ControllerContext = new ControllerContext
             {

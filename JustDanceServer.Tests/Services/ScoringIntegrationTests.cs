@@ -36,7 +36,7 @@ public sealed class ScoringIntegrationTests : IDisposable
         Task<ScoreUpdateResult>[] writes = [.. submittedScores.Select(async score =>
         {
             await using UserDataContext context = new(options);
-            ScoreService service = new(context, NullLogger<ScoreService>.Instance);
+            ScoreService service = new(context, NullLogger<ScoreService>.Instance, TimeProvider.System);
             return await service.RecordMapPlayAsync(
                 new HighscorePerformance(),
                 score,

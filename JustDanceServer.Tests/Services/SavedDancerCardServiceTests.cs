@@ -55,7 +55,7 @@ public sealed class SavedDancerCardServiceTests : IAsyncLifetime
     {
         Mock<ISocialNotificationService> social = new();
         social.Setup(value => value.DancerCardChangedAsync(player.Id)).Returns(Task.CompletedTask);
-        UserProfileService legacy = new(db, NullLogger<UserProfileService>.Instance, social: social.Object);
+        UserProfileService legacy = new(db, NullLogger<UserProfileService>.Instance, social: social.Object, timeProvider: TimeProvider.System);
         var edited = (await legacy.GetProfileByIdAsync(player.Id))!;
         edited.Dancercard.Name = "Legacy change";
         Assert.True(await legacy.UpdateProfileAsync(edited));
@@ -126,7 +126,7 @@ public sealed class SavedDancerCardServiceTests : IAsyncLifetime
         var primary = (await service.GetAsync(player.Id))!.Primary;
         await service.UpdateAsync(player.Id, primary.DancercardId, new() { Name = "Modern edit", Country = "FR" });
         await using var oldContext = NewContext();
-        UserProfileService legacy = new(oldContext, NullLogger<UserProfileService>.Instance);
+        UserProfileService legacy = new(oldContext, NullLogger<UserProfileService>.Instance, TimeProvider.System);
         Profile oldView = (await legacy.GetProfileByIdAsync(player.Id))!;
         Assert.Equal("Modern edit", oldView.Dancercard.Name);
         Assert.Equal("FR", oldView.Dancercard.Country);

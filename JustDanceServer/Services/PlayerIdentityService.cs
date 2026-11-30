@@ -36,7 +36,8 @@ public interface IPlayerIdentityService
 
 public sealed class PlayerIdentityService(
     UserDataContext dbContext,
-    IPlayerMetadataService metadataService) : IPlayerIdentityService
+    IPlayerMetadataService metadataService,
+    TimeProvider timeProvider) : IPlayerIdentityService
 {
     public async ValueTask<ResolvedPlayerIdentity> ResolveOrCreateAsync(SessionLoginIdentity login)
     {
@@ -289,7 +290,7 @@ public sealed class PlayerIdentityService(
             profile.Dancercard.Name));
     }
 
-    private static void UpdateIdentity(
+    private void UpdateIdentity(
         PlatformIdentity identity,
         Profile profile,
         SessionLoginIdentity login)
@@ -297,7 +298,7 @@ public sealed class PlayerIdentityService(
         identity.PlatformType = login.PlatformType;
         identity.IdOnPlatform = login.IdOnPlatform;
         identity.NameOnPlatform = login.NameOnPlatform;
-        identity.UpdatedAt = DateTime.UtcNow;
+        identity.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         profile.Dancercard.Name = login.NameOnPlatform;
     }
 

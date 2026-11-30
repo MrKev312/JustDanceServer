@@ -131,7 +131,7 @@ public sealed class SharedLocalizationTests
         LocalizedStringService service = await CreateAsync(AuthoredText);
         LocalizationController download = new(service);
         FileContentResult file = Assert.IsType<FileContentResult>(download.GetLocalization("fr-CA"));
-        LocalizationDescriptor controller = new(new TimingService(), Options.Create(new UrlSettings { CDNUrl = "cdn.example.test/" }),
+        LocalizationDescriptor controller = new(new TimingService(TimeProvider.System), Options.Create(new UrlSettings { CDNUrl = "cdn.example.test/" }),
             service, new DiscoveryClock())
         { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
         JsonElement descriptor = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(
