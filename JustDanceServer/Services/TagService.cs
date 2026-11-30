@@ -21,6 +21,9 @@ public class TagService(ILocalizedStringService localizedStringService,
     ILogger<TagService> logger,
     IFileSystem fileSystem) : ITagService, ILoadService
 {
+    private readonly Lock tagLock = new();
+
+    // Writes happen only while hosted data loads, before requests are served.
     public TagDatabase TagDatabase { get; private set; } = new();
 
     public async Task LoadData()
@@ -63,35 +66,25 @@ public class TagService(ILocalizedStringService localizedStringService,
         if (localizedTag == null)
             return null;
 
-        Tag tagGuid;
-        lock (TagDatabase.Tags)
-            tagGuid = TagDatabase.Tags.FirstOrDefault(x => x.Value.LocId == localizedTag.OasisId).Value;
-
-        return tagGuid;
+        lock (tagLock)
+            return FindByLocIdLocked(localizedTag.OasisId);
     }
 
     public Tag? GetTag(Guid tagGuid)
     {
-        TagDatabase.Tags.TryGetValue(tagGuid, out Tag? tag);
-        return tag;
+        lock (tagLock)
+            return TagDatabase.Tags.GetValueOrDefault(tagGuid);
     }
 
     public Tag GetAddTag(string text, string category)
     {
         LocalizedString localizedTag = localizedStringService.GetAddLocalizedTag(text);
 
-        // If it contains the tag, return it
-        Tag? tag = GetTag(localizedTag.DisplayString);
-
-        if (tag != null)
-            return tag;
-
-        // Lock the list
-        lock (TagDatabase.Tags)
+        // Map, playlist and activity-page JSON deserialize in parallel during startup
+        // and all resolve tags here, so every dictionary access shares one lock.
+        lock (tagLock)
         {
-            // Check again
-            tag = GetTag(localizedTag.DisplayString);
-
+            Tag? tag = FindByLocIdLocked(localizedTag.OasisId);
             if (tag != null)
                 return tag;
 
@@ -122,8 +115,15 @@ public class TagService(ILocalizedStringService localizedStringService,
         }
     }
 
+    private Tag? FindByLocIdLocked(int oasisId)
+        => TagDatabase.Tags.FirstOrDefault(x => x.Value.LocId == oasisId).Value;
+
     public List<Filter> GetFilters()
     {
+        KeyValuePair<Guid, Tag>[] tags;
+        lock (tagLock)
+            tags = [.. TagDatabase.Tags];
+
         List<Filter> filters = [];
 
         // First we get the choreo filters
@@ -131,7 +131,7 @@ public class TagService(ILocalizedStringService localizedStringService,
         filters.Add(new()
         {
             LocId = 318,
-            Order = [.. choreoFilters.Select(x => TagDatabase.Tags.FirstOrDefault(y => y.Value.TagName == x).Key)],
+            Order = [.. choreoFilters.Select(x => tags.FirstOrDefault(y => y.Value.TagName == x).Key)],
             Category = "choreoSettings"
         });
 
@@ -139,7 +139,7 @@ public class TagService(ILocalizedStringService localizedStringService,
         filters.Add(new()
         {
             LocId = 317,
-            Order = [.. TagDatabase.Tags.Where(x => x.Value.Category == "musicalGenre").OrderBy(x => x.Value.TagName).Select(x => x.Key)],
+            Order = [.. tags.Where(x => x.Value.Category == "musicalGenre").OrderBy(x => x.Value.TagName).Select(x => x.Key)],
             Category = "musicalGenre"
         });
 
@@ -147,7 +147,7 @@ public class TagService(ILocalizedStringService localizedStringService,
         filters.Add(new()
         {
             LocId = 319,
-            Order = [.. TagDatabase.Tags.Where(x => x.Value.Category == "mood").OrderBy(x => x.Value.TagName).Select(x => x.Key)],
+            Order = [.. tags.Where(x => x.Value.Category == "mood").OrderBy(x => x.Value.TagName).Select(x => x.Key)],
             Category = "mood"
         });
 
@@ -155,7 +155,7 @@ public class TagService(ILocalizedStringService localizedStringService,
         filters.Add(new()
         {
             LocId = 320,
-            Order = [.. TagDatabase.Tags.Where(x => x.Value.Category == "decades").OrderBy(x => x.Value.TagName).Select(x => x.Key)],
+            Order = [.. tags.Where(x => x.Value.Category == "decades").OrderBy(x => x.Value.TagName).Select(x => x.Key)],
             Category = "decades"
         });
 
@@ -163,7 +163,7 @@ public class TagService(ILocalizedStringService localizedStringService,
         filters.Add(new()
         {
             LocId = 321,
-            Order = [.. TagDatabase.Tags.Where(x => x.Value.Category == "accessibility").OrderBy(x => x.Value.TagName).Select(x => x.Key)],
+            Order = [.. tags.Where(x => x.Value.Category == "accessibility").OrderBy(x => x.Value.TagName).Select(x => x.Key)],
             Category = "accessibility"
         });
 

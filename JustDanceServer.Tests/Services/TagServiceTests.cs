@@ -211,4 +211,45 @@ public class TagServiceTests
         Assert.Equal(popGuid, genreFilter.Order[0]); // Verifies alphabetical order by TagName
         Assert.Equal(rockGuid, genreFilter.Order[1]);
     }
+
+    [Fact]
+    public async Task GetTag_DuringConcurrentGetAddTag_AlwaysFindsExistingTags()
+    {
+        // Mirrors startup: map JSON deserializes in parallel, resolving known tags by
+        // GUID while artist tags are being added and the dictionary resizes.
+        const int added = 4_000;
+        _mockLocalizedStringService.Setup(ls => ls.GetAddLocalizedTag(It.IsAny<string>()))
+            .Returns((string text) => new LocalizedString(int.Parse(text[6..]) + 1, text));
+        Guid[] known = [.. Enumerable.Range(0, 64).Select(_ => Guid.NewGuid())];
+        foreach (Guid id in known)
+            _service.TagDatabase.Tags[id] = new Tag { TagGuid = id, TagName = id.ToString(), LocId = new LocalizedString(-1, "Known") };
+
+        using CancellationTokenSource done = new();
+        int misses = 0;
+        Task[] readers = [.. Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            while (!done.IsCancellationRequested)
+                foreach (Guid id in known)
+                    if (_service.GetTag(id) is null)
+                        Interlocked.Increment(ref misses);
+        }))];
+
+        Task writer = Task.Run(() =>
+        {
+            for (int i = 0; i < added; i++)
+                _service.GetAddTag($"Artist{i}", "artist");
+        });
+        try
+        {
+            await writer;
+        }
+        finally
+        {
+            await done.CancelAsync();
+        }
+        await Task.WhenAll(readers);
+
+        Assert.Equal(0, misses);
+        Assert.Equal(known.Length + added, _service.TagDatabase.Tags.Count);
+    }
 }
