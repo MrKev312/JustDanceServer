@@ -145,7 +145,9 @@ public sealed class ScoreService(
         const string incrementPlayCount = "\"MapScores\".\"PlayCount\" + excluded.\"PlayCount\"";
         const string mergeReportedPlayCount = "MAX(\"MapScores\".\"PlayCount\", excluded.\"PlayCount\")";
         string playCountExpression = mergePlayCount ? mergeReportedPlayCount : incrementPlayCount;
-        string updatedAt = highScoreAchievedAt.ToString("O");
+        // Bind the DateTime itself: Microsoft.Data.Sqlite then writes the same text
+        // format EF Core uses, so leaderboard ordering and EF reads stay consistent.
+        DateTime updatedAt = highScoreAchievedAt;
 
         try
         {
@@ -258,7 +260,7 @@ public sealed class ScoreService(
         Guid playerId,
         Guid playlistId)
     {
-        string updatedAt = timeProvider.GetUtcNow().UtcDateTime.ToString("O");
+        DateTime updatedAt = timeProvider.GetUtcNow().UtcDateTime;
         try
         {
             SqliteConnection connection = (SqliteConnection)dbContext.Database.GetDbConnection();
