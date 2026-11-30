@@ -77,6 +77,10 @@ public class Program
         // Bind configuration.
         builder.Services.Configure<PathSettings>(builder.Configuration.GetSection("Paths"));
         builder.Services.Configure<UrlSettings>(builder.Configuration.GetSection("HostingUrls"));
+        builder.Services.AddOptions<ContentCatalogueSettings>()
+            .Bind(builder.Configuration.GetSection("ContentCatalogue"))
+            .Validate(settings => settings.IsValid(), "Content catalogue entries require exact build IDs and absolute HTTP(S) folder URLs.")
+            .ValidateOnStart();
         builder.Services.Configure<ClassicJduDiagnosticsSettings>(
             builder.Configuration.GetSection("ClassicJduDiagnostics"));
         builder.Services.Configure<WdfSettings>(builder.Configuration.GetSection("WorldDanceFloor"));
