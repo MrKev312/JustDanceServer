@@ -100,7 +100,7 @@ public sealed class AuditRegressionTests
             PlayCount = 1
         }));
         await db.SaveChangesAsync();
-        Leaderboard result = await new LeaderboardService(db).GetLeaderboardAroundAsync("AuditSong", players[3].Id, 3);
+        Leaderboard result = await new LeaderboardService(db).QueryMapAsync("AuditSong", new(Limit: 3, Around: players[3].Id));
         Assert.InRange(result.Scores.Length, 1, 3);
         Assert.Contains(result.Scores, row => row.ProfileId == players[3].Id);
         Assert.All(result.Scores, row => Assert.Equal(1, row.Position));

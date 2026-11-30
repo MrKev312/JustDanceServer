@@ -80,18 +80,6 @@ public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboard
         };
     }
 
-    public ValueTask<Leaderboard> GetLeaderboardAsync(string mapName, long limit, long offset)
-        => GetPageAsync(GetMapRows(mapName), limit, offset);
-
-    public ValueTask<Leaderboard> GetLeaderboardAroundAsync(string mapName, Guid userId, int limit = 3)
-        => GetAroundAsync(GetMapRows(mapName), userId, limit);
-
-    public ValueTask<Leaderboard> GetLeaderboardFromIdsAsync(
-        string mapName,
-        IReadOnlyCollection<Guid> userIds,
-        long limit = 100)
-        => GetFilteredAsync(GetMapRows(mapName), userIds, limit);
-
     public ValueTask<Leaderboard> GetCountryLeaderboardAsync(string mapName, int countryId, long limit)
         => GetPageAsync(GetCountryMapRows(mapName, countryId), limit, 0);
 
@@ -104,8 +92,8 @@ public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboard
         Leaderboard leaderboard = countryId.HasValue
             ? await GetCountryLeaderboardAsync(mapName, countryId.Value, limit)
             : profileIds is not null
-                ? await GetLeaderboardFromIdsAsync(mapName, profileIds, limit)
-                : await GetLeaderboardAsync(mapName, limit, 0);
+                ? await GetFilteredAsync(GetMapRows(mapName), profileIds, limit)
+                : await GetPageAsync(GetMapRows(mapName), limit, 0);
 
         if (leaderboard.Scores.Length == 0)
             return new LeaderboardPage([], leaderboard.Count);
@@ -153,59 +141,6 @@ public sealed class LeaderboardService(UserDataContext dbContext) : ILeaderboard
 
         return new LeaderboardPage(entries, leaderboard.Count);
     }
-
-    public async ValueTask<Leaderboard> GetRandomOpponentAsync(string mapName, Guid playerId)
-    {
-        IQueryable<LeaderboardRow> allRows = GetMapRows(mapName);
-        IQueryable<LeaderboardRow> opponents = allRows.Where(row => row.ProfileId != playerId);
-        long opponentCount = await opponents.LongCountAsync();
-
-        if (opponentCount == 0)
-        {
-            opponents = allRows;
-            opponentCount = await opponents.LongCountAsync();
-        }
-
-        if (opponentCount == 0)
-            return new Leaderboard();
-
-        int randomOffset = Random.Shared.Next((int)Math.Min(opponentCount, int.MaxValue));
-        LeaderboardRow? opponent = await Order(opponents).Skip(randomOffset).FirstOrDefaultAsync();
-        if (opponent is null)
-            return new Leaderboard();
-
-        long position = await allRows.LongCountAsync(row => row.Score > opponent.Score) + 1;
-        return new Leaderboard
-        {
-            Count = 1,
-            Scores =
-            [
-                new ScoreDetails
-                {
-                    ProfileId = opponent.ProfileId,
-                    Score = opponent.Score,
-                    Position = position
-                }
-            ]
-        };
-    }
-
-    public ValueTask<Leaderboard> GetPlaylistLeaderboardByPlaylistIdAsync(
-        Guid playlistId,
-        long limit,
-        long offset)
-        => GetPageAsync(GetPlaylistRows(playlistId), limit, offset);
-
-    public ValueTask<Leaderboard> GetPlaylistLeaderboardAroundAsync(
-        Guid playlistId,
-        Guid userId,
-        int limit = 3)
-        => GetAroundAsync(GetPlaylistRows(playlistId), userId, limit);
-
-    public ValueTask<Leaderboard> GetPlaylistLeaderboardFromIdsAsync(
-        Guid playlistId,
-        List<Guid> userIds)
-        => GetFilteredAsync(GetPlaylistRows(playlistId), userIds, 100);
 
     private static async ValueTask<Leaderboard> GetPageAsync(
         IQueryable<LeaderboardRow> allRows,

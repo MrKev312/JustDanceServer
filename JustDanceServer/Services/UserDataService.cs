@@ -21,19 +21,12 @@ public interface ILeaderboardService
     ValueTask<Leaderboard> QueryMapAsync(string mapName, LeaderboardQuery query);
     ValueTask<Leaderboard> QueryPlaylistAsync(Guid playlistId, LeaderboardQuery query);
     ValueTask<Leaderboard> GetChallengeOpponentAsync(string mapName, Guid playerId, GhostOpponentRequest request, string? platform);
-    ValueTask<Leaderboard> GetLeaderboardAroundAsync(string mapName, Guid userId, int limit = 3);
-    ValueTask<Leaderboard> GetLeaderboardAsync(string mapName, long limit, long offset);
-    ValueTask<Leaderboard> GetLeaderboardFromIdsAsync(string mapName, IReadOnlyCollection<Guid> userIds, long limit = 100);
     ValueTask<Leaderboard> GetCountryLeaderboardAsync(string mapName, int countryId, long limit);
     ValueTask<LeaderboardPage> GetDetailedLeaderboardAsync(
         string mapName,
         long limit,
         int? countryId = null,
         IReadOnlyCollection<Guid>? profileIds = null);
-    ValueTask<Leaderboard> GetPlaylistLeaderboardAroundAsync(Guid playlistId, Guid userId, int limit = 3);
-    ValueTask<Leaderboard> GetPlaylistLeaderboardByPlaylistIdAsync(Guid playlistId, long limit, long offset);
-    ValueTask<Leaderboard> GetPlaylistLeaderboardFromIdsAsync(Guid playlistId, List<Guid> userIds);
-    ValueTask<Leaderboard> GetRandomOpponentAsync(string mapName, Guid playerId);
 }
 
 public interface IScoreService
@@ -89,12 +82,6 @@ public sealed class UserDataService(
     public ValueTask<bool> HasJustDanceProfileAsync(Guid id) => profiles.HasJustDanceProfileAsync(id);
     public ValueTask<bool> UpdateProfileAsync(Profile profile) => profiles.UpdateProfileAsync(profile);
 
-    public ValueTask<Leaderboard> GetLeaderboardAroundAsync(string mapName, Guid userId, int limit = 3)
-        => leaderboards.GetLeaderboardAroundAsync(mapName, userId, limit);
-    public ValueTask<Leaderboard> GetLeaderboardAsync(string mapName, long limit, long offset)
-        => leaderboards.GetLeaderboardAsync(mapName, limit, offset);
-    public ValueTask<Leaderboard> GetLeaderboardFromIdsAsync(string mapName, IReadOnlyCollection<Guid> userIds, long limit = 100)
-        => leaderboards.GetLeaderboardFromIdsAsync(mapName, userIds, limit);
     public ValueTask<Leaderboard> GetCountryLeaderboardAsync(string mapName, int countryId, long limit)
         => leaderboards.GetCountryLeaderboardAsync(mapName, countryId, limit);
     public ValueTask<LeaderboardPage> GetDetailedLeaderboardAsync(
@@ -103,14 +90,6 @@ public sealed class UserDataService(
         int? countryId = null,
         IReadOnlyCollection<Guid>? profileIds = null)
         => leaderboards.GetDetailedLeaderboardAsync(mapName, limit, countryId, profileIds);
-    public ValueTask<Leaderboard> GetPlaylistLeaderboardAroundAsync(Guid playlistId, Guid userId, int limit = 3)
-        => leaderboards.GetPlaylistLeaderboardAroundAsync(playlistId, userId, limit);
-    public ValueTask<Leaderboard> GetPlaylistLeaderboardByPlaylistIdAsync(Guid playlistId, long limit, long offset)
-        => leaderboards.GetPlaylistLeaderboardByPlaylistIdAsync(playlistId, limit, offset);
-    public ValueTask<Leaderboard> GetPlaylistLeaderboardFromIdsAsync(Guid playlistId, List<Guid> userIds)
-        => leaderboards.GetPlaylistLeaderboardFromIdsAsync(playlistId, userIds);
-    public ValueTask<Leaderboard> GetRandomOpponentAsync(string mapName, Guid playerId)
-        => leaderboards.GetRandomOpponentAsync(mapName, playerId);
 
     public ValueTask<MapStats?> GetHighScoreByProfileIdAndMapNameAsync(Guid profileId, string mapName)
         => scores.GetHighScoreByProfileIdAndMapNameAsync(profileId, mapName);

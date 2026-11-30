@@ -109,10 +109,10 @@ public class UserDataServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetLeaderboardAroundAsync_ReturnsCorrectSliceWithUserInMiddle()
+    public async Task QueryMapAsync_Around_ReturnsCorrectSliceWithUserInMiddle()
     {
         // Act
-        Leaderboard leaderboard = await _service.GetLeaderboardAroundAsync(_mapName, _profile3.Id, limit: 3);
+        Leaderboard leaderboard = await _service.QueryMapAsync(_mapName, new(Limit: 3, Around: _profile3.Id));
 
         // Assert
         Assert.Equal(3, leaderboard.Count);
@@ -123,10 +123,10 @@ public class UserDataServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetLeaderboardAsync_ReturnsCorrectlySortedLeaderboard()
+    public async Task QueryMapAsync_Page_ReturnsCorrectlySortedLeaderboard()
     {
         // Act
-        Leaderboard leaderboard = await _service.GetLeaderboardAsync(_mapName, limit: 3, offset: 0);
+        Leaderboard leaderboard = await _service.QueryMapAsync(_mapName, new(Limit: 3));
 
         // Assert
         Assert.Equal(3, leaderboard.Count);
@@ -139,28 +139,28 @@ public class UserDataServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetLeaderboardAsync_UsesCompetitionRanksAcrossPageBoundaries()
+    public async Task QueryMapAsync_Page_UsesCompetitionRanksAcrossPageBoundaries()
     {
         MapStats tiedScore = await _dbContext.MapScores.SingleAsync(score =>
             score.ProfileId == _profile1.Id && score.MapName == _mapName);
         tiedScore.HighScore = 12000;
         await _dbContext.SaveChangesAsync();
 
-        Leaderboard firstPage = await _service.GetLeaderboardAsync(_mapName, limit: 3, offset: 0);
-        Leaderboard secondPage = await _service.GetLeaderboardAsync(_mapName, limit: 2, offset: 1);
+        Leaderboard firstPage = await _service.QueryMapAsync(_mapName, new(Limit: 3));
+        Leaderboard secondPage = await _service.QueryMapAsync(_mapName, new(Limit: 2, Offset: 1));
 
         Assert.Equal([1L, 1L, 3L], firstPage.Scores.Select(score => score.Position));
         Assert.Equal([1L, 3L], secondPage.Scores.Select(score => score.Position));
     }
 
     [Fact]
-    public async Task GetLeaderboardFromIdsAsync_ReturnsFilteredAndSortedLeaderboard()
+    public async Task QueryMapAsync_Users_ReturnsFilteredAndSortedLeaderboard()
     {
         // Arrange
         List<Guid> userIds = [_profile1.Id, _profile3.Id];
 
         // Act
-        Leaderboard leaderboard = await _service.GetLeaderboardFromIdsAsync(_mapName, userIds);
+        Leaderboard leaderboard = await _service.QueryMapAsync(_mapName, new(Limit: 100, Users: userIds));
 
         // Assert
         Assert.Equal(2, leaderboard.Count);
@@ -197,10 +197,10 @@ public class UserDataServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetPlaylistLeaderboardAroundAsync_ReturnsCorrectSliceWithUserInMiddle()
+    public async Task QueryPlaylistAsync_Around_ReturnsCorrectSliceWithUserInMiddle()
     {
         // Act
-        Leaderboard leaderboard = await _service.GetPlaylistLeaderboardAroundAsync(_playlistId, _profile3.Id, limit: 3);
+        Leaderboard leaderboard = await _service.QueryPlaylistAsync(_playlistId, new(Limit: 3, Around: _profile3.Id));
 
         // Assert
         Assert.Equal(3, leaderboard.Count);
@@ -214,10 +214,10 @@ public class UserDataServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetPlaylistLeaderboardByPlaylistIdAsync_ReturnsCorrectlySortedLeaderboard()
+    public async Task QueryPlaylistAsync_Page_ReturnsCorrectlySortedLeaderboard()
     {
         // Act
-        Leaderboard leaderboard = await _service.GetPlaylistLeaderboardByPlaylistIdAsync(_playlistId, limit: 3, offset: 0);
+        Leaderboard leaderboard = await _service.QueryPlaylistAsync(_playlistId, new(Limit: 3));
 
         // Assert
         Assert.Equal(3, leaderboard.Count);
@@ -227,13 +227,13 @@ public class UserDataServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetPlaylistLeaderboardFromIdsAsync_ReturnsFilteredAndSortedLeaderboard()
+    public async Task QueryPlaylistAsync_Users_ReturnsFilteredAndSortedLeaderboard()
     {
         // Arrange
         List<Guid> userIds = [_profile1.Id, _profile3.Id];
 
         // Act
-        Leaderboard leaderboard = await _service.GetPlaylistLeaderboardFromIdsAsync(_playlistId, userIds);
+        Leaderboard leaderboard = await _service.QueryPlaylistAsync(_playlistId, new(Limit: 100, Users: userIds));
 
         // Assert
         Assert.Equal(2, leaderboard.Count);
@@ -268,10 +268,10 @@ public class UserDataServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetRandomOpponentAsync_WhenOpponentsExist_ReturnsOneOpponent()
+    public async Task GetChallengeOpponentAsync_WhenOpponentsExist_ReturnsOneOpponent()
     {
         // Act
-        Leaderboard opponentLeaderboard = await _service.GetRandomOpponentAsync(_mapName, _profile1.Id);
+        Leaderboard opponentLeaderboard = await _service.GetChallengeOpponentAsync(_mapName, _profile1.Id, new(), platform: null);
 
         // Assert
         Assert.Equal(1, opponentLeaderboard.Count);
