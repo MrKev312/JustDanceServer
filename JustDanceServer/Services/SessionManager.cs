@@ -26,7 +26,8 @@ public interface ISessionManager
 public class SessionManager(
     ISecurityService securityService,
     IPartyService? partyService = null,
-    TimeProvider? timeProvider = null) : ISessionManager, IDisposable
+    TimeProvider? timeProvider = null,
+    PresenceService? presence = null) : ISessionManager, IDisposable
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private readonly Lock stateLock = new();
@@ -246,7 +247,8 @@ public class SessionManager(
                     timer.Dispose();
                 }
 
-                if (!sessions.Values.Any(value => value.PlayerId == session.PlayerId))
+                presence?.RemoveSession(sessionId);
+                if (presence is null && !sessions.Values.Any(value => value.PlayerId == session.PlayerId))
                     partyService?.HandleDisconnect(session.PlayerId);
                 return true;
             }

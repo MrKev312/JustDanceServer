@@ -4,6 +4,8 @@ using JustDanceServer.Services;
 
 using Microsoft.EntityFrameworkCore;
 
+using System.Text.Json;
+
 namespace JustDanceServer.Tests.Services;
 
 public sealed class FriendServiceTests
@@ -53,6 +55,51 @@ public sealed class FriendServiceTests
 
         Assert.Equal("Friends", Assert.Single(
             await service.GetRelationshipsAsync(first.Id)).State);
+    }
+
+    [Fact]
+    public async Task RelationshipNotificationsContainTheOtherProfileAndRecipientSpecificState()
+    {
+        await using UserDataContext context = CreateContext();
+        Profile sender = CreateProfile("Sender");
+        Profile recipient = CreateProfile("Recipient");
+        context.Profiles.AddRange(sender, recipient);
+        await context.SaveChangesAsync();
+
+        UbiServicesNotificationHub hub = new();
+        using var sent = hub.Subscribe(sender.Id, ["FRIENDS_RELATIONSHIP_UPDATE"], []);
+        using var received = hub.Subscribe(recipient.Id, ["FRIENDS_RELATIONSHIP_UPDATE"], []);
+        using var unrelated = hub.Subscribe(Guid.NewGuid(), [], []);
+        FriendService service = new(context, hub);
+
+        Assert.True(await service.SendInviteAsync(sender.Id, recipient.Id));
+        AssertNotification(sent, recipient.Id, "PendingSentInvite");
+        AssertNotification(received, sender.Id, "PendingReceivedInvite");
+
+        Assert.True(await service.SendInviteAsync(sender.Id, recipient.Id));
+        Assert.False(sent.Notifications.TryRead(out _));
+        Assert.False(received.Notifications.TryRead(out _));
+
+        Assert.True(await service.AcceptInviteAsync(recipient.Id, sender.Id));
+        AssertNotification(sent, recipient.Id, "Friends");
+        AssertNotification(received, sender.Id, "Friends");
+
+        Assert.True(await service.RemoveRelationshipAsync(sender.Id, recipient.Id));
+        AssertNotification(sent, recipient.Id, "NoRelationship");
+        AssertNotification(received, sender.Id, "NoRelationship");
+        Assert.False(unrelated.Notifications.TryRead(out _));
+    }
+
+    private static void AssertNotification(UbiServicesNotificationSubscription subscription, Guid otherProfileId, string state)
+    {
+        Assert.True(subscription.Notifications.TryRead(out UbiServicesNotification? notification));
+        Assert.Equal("FRIENDS_RELATIONSHIP_UPDATE", notification.NotificationType);
+
+        // Exercise the wire JSON: the native SDK requires all three content fields.
+        JsonElement content = JsonSerializer.SerializeToElement(notification.Content, JsonSerializerOptions.Web);
+        Assert.Equal(otherProfileId, content.GetProperty("fromProfileId").GetGuid());
+        Assert.Equal(state, content.GetProperty("state").GetString());
+        Assert.Equal(notification.DatePosted, content.GetProperty("lastModified").GetDateTime());
     }
 
     private static UserDataContext CreateContext()

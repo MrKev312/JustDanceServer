@@ -25,4 +25,15 @@ public sealed class AutoRemoveOnDisconnect(
                 JdNextConstants.GameSpaceId)
         });
     }
+
+    [HttpDelete]
+    public IActionResult Delete(Guid profileId, Guid partyId)
+    {
+        if (!RequestSessionResolver.TryResolve(Request, sessionManager, out Session? session))
+            return Unauthorized();
+        if (session.PlayerId != profileId || !partyService.SetAutoRemove(partyId, profileId, false))
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        return Ok(new { });
+    }
 }

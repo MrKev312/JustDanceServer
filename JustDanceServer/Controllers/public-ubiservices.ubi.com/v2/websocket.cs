@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace JustDanceServer.Controllers.public_ubiservices.ubi.com.v2;
 
@@ -12,8 +13,16 @@ namespace JustDanceServer.Controllers.public_ubiservices.ubi.com.v2;
 [Route("v2/websocket")]
 public sealed class Websocket(
     ISessionManager sessionManager,
-    IUbiServicesNotificationHub notifications) : ControllerBase
+    IUbiServicesNotificationHub notifications,
+    TimeProvider clock,
+    ILogger<Websocket> logger,
+    PresenceService presence) : ControllerBase
 {
+    private static readonly JsonSerializerOptions WireJson = new(JsonSerializerOptions.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
     [HttpGet]
     public async Task GetWebsocket(CancellationToken cancellationToken)
     {
@@ -25,6 +34,7 @@ public sealed class Websocket(
 
         if (!RequestSessionResolver.TryResolve(Request, sessionManager, out Session? session))
         {
+            logger.LogWarning("Notification WebSocket rejected: no active authenticated session.");
             Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }
@@ -35,26 +45,88 @@ public sealed class Websocket(
             ParseNotificationTypes(Request.Query["NotificationTypes"].ToString()),
             ParseSpaceIds(Request.Query["SpaceIds"].ToString()));
 
-        Guid connectionId = Guid.NewGuid();
-        await SendAsync(socket, new UbiServicesNotification(
-            "US_CONNECTION_ESTABLISHED",
-            new JsonObject
-            {
-                ["connectionId"] = connectionId,
-                ["contactUrl"] = GetWebSocketUrl(Request)
-            },
-            DateTime.UtcNow), cancellationToken);
-
+        Guid connectionId = subscription.ConnectionId;
+        string contactUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}/v2/connections/{connectionId}/notifications";
+        using PresenceRegistration registration = presence.Connect(session, connectionId, contactUrl,
+            ParseNotificationTypes(Request.Query["NotificationTypes"].ToString()));
         using CancellationTokenSource connectionCancellation =
-            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Task sender = SendNotificationsAsync(
-            socket,
-            subscription.Notifications,
-            connectionCancellation.Token);
-        Task receiver = ReceiveUntilClosedAsync(socket, connectionCancellation.Token);
-        await Task.WhenAny(sender, receiver);
-        await connectionCancellation.CancelAsync();
-        await IgnoreConnectionTerminationAsync(sender, receiver);
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, registration.Revoked);
+        logger.LogInformation("Notification WebSocket connected: {ConnectionId}, profile {ProfileId}.",
+            connectionId, session.PlayerId);
+
+        try
+        {
+            await SendAsync(socket, new UbiServicesNotification(
+                "US_CONNECTION_ESTABLISHED",
+                new JsonObject
+                {
+                    ["connectionId"] = connectionId,
+                    // The SDK sends subscription changes here, not to the WebSocket URL.
+                    ["contactUrl"] = contactUrl
+                },
+                clock.GetUtcNow().UtcDateTime), connectionCancellation.Token);
+
+            Task sender = SendNotificationsAsync(socket, subscription, connectionCancellation.Token);
+            Task receiver = ReceiveUntilClosedAsync(socket, connectionCancellation.Token);
+
+            try
+            {
+                await Task.WhenAny(sender, receiver);
+            }
+            finally
+            {
+                await connectionCancellation.CancelAsync();
+                await Task.WhenAll(sender, receiver);
+            }
+        }
+        catch (OperationCanceledException) when (connectionCancellation.IsCancellationRequested)
+        {
+        }
+        catch (WebSocketException exception)
+        {
+            logger.LogWarning("Notification WebSocket {ConnectionId} ended with {ErrorCode}.",
+                connectionId, exception.WebSocketErrorCode);
+        }
+        finally
+        {
+            // Do not race CloseOutputAsync against the single socket writer.
+            if (socket.State == WebSocketState.CloseReceived)
+            {
+                using CancellationTokenSource closeTimeout = new(TimeSpan.FromSeconds(2));
+                try
+                {
+                    await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, string.Empty, closeTimeout.Token);
+                }
+                catch (Exception exception) when (exception is OperationCanceledException or WebSocketException)
+                {
+                }
+            }
+
+            logger.LogInformation("Notification WebSocket disconnected: {ConnectionId}.", connectionId);
+        }
+    }
+
+    [HttpPut("/v2/connections/{connectionId:guid}/notifications")]
+    [HttpPatch("/v2/connections/{connectionId:guid}/notifications")]
+    public IActionResult UpdateSubscriptions(Guid connectionId, [FromBody] NotificationSubscriptionsRequest request)
+    {
+        if (!RequestSessionResolver.TryResolve(Request, sessionManager, out Session? session))
+            return Unauthorized();
+
+        if (request.NotificationType is null || request.NotificationType.Length > 256
+            || request.NotificationType.Any(type => string.IsNullOrWhiteSpace(type) || type.Length > 128))
+        {
+            return BadRequest();
+        }
+
+        if (!notifications.UpdateNotificationTypes(session.PlayerId, connectionId, request.NotificationType))
+            return NotFound();
+
+        presence.UpdateMessageTypes(session.PlayerId, connectionId, request.NotificationType);
+
+        logger.LogInformation("Notification subscriptions updated: {ConnectionId}, {Count} types.",
+            connectionId, request.NotificationType.Length);
+        return Ok(new { });
     }
 
     private static IEnumerable<string> ParseNotificationTypes(string value)
@@ -65,18 +137,17 @@ public sealed class Websocket(
             .Select(value => Guid.TryParse(value, out Guid id) ? id : Guid.Empty)
             .Where(id => id != Guid.Empty);
 
-    private static string GetWebSocketUrl(HttpRequest request)
-        => $"{(request.IsHttps ? "wss" : "ws")}://{request.Host}{request.PathBase}{request.Path}{request.QueryString}";
-
-    private static async Task SendNotificationsAsync(
+    private async Task SendNotificationsAsync(
         WebSocket socket,
-        System.Threading.Channels.ChannelReader<UbiServicesNotification> notifications,
+        UbiServicesNotificationSubscription subscription,
         CancellationToken cancellationToken)
     {
         await foreach (UbiServicesNotification notification in
-            notifications.ReadAllAsync(cancellationToken))
+            subscription.Notifications.ReadAllAsync(cancellationToken))
         {
             await SendAsync(socket, notification, cancellationToken);
+            logger.LogInformation("Notification frame sent: {ConnectionId}, {NotificationType}.",
+                subscription.ConnectionId, notification.NotificationType);
         }
     }
 
@@ -89,8 +160,11 @@ public sealed class Websocket(
         {
             notification.NotificationType,
             notification.Content,
-            notification.DatePosted
-        }, JsonSerializerOptions.Web);
+            notification.DatePosted,
+            notification.SpaceId,
+            notification.SourceProfileId,
+            notification.SourceApplicationId
+        }, WireJson);
         return socket.SendAsync(
             payload,
             WebSocketMessageType.Text,
@@ -109,25 +183,9 @@ public sealed class Websocket(
                 buffer.AsMemory(),
                 cancellationToken);
             if (result.MessageType == WebSocketMessageType.Close)
-            {
-                await socket.CloseOutputAsync(
-                    WebSocketCloseStatus.NormalClosure,
-                    string.Empty,
-                    CancellationToken.None);
                 return;
-            }
-        }
-    }
-
-    private static async Task IgnoreConnectionTerminationAsync(params Task[] tasks)
-    {
-        try
-        {
-            await Task.WhenAll(tasks);
-        }
-        catch (Exception exception) when (exception is
-            OperationCanceledException or WebSocketException)
-        {
         }
     }
 }
+
+public sealed record NotificationSubscriptionsRequest(string[]? NotificationType);

@@ -128,4 +128,45 @@ public sealed class UbiServicesNotificationHubTests
         Assert.True(subscription.Notifications.TryRead(out UbiServicesNotification? notification));
         return notification;
     }
+
+    [Fact]
+    public void ConnectionLocalNotificationDoesNotFanOutAndHonorsFilters()
+    {
+        UbiServicesNotificationHub hub = new();
+        Guid profileId = Guid.NewGuid();
+        using var first = hub.Subscribe(profileId, ["UBICONNECT_VISUAL_NOTIFICATION"], [JdNextConstants.GameSpaceId]);
+        using var second = hub.Subscribe(profileId, [], []);
+        UbiServicesNotification notification = new("UBICONNECT_VISUAL_NOTIFICATION", new JsonObject(),
+            DateTime.UtcNow, JdNextConstants.GameSpaceId);
+
+        Assert.True(first.TryPublish(notification));
+        Assert.Same(notification, Read(first));
+        Assert.False(second.Notifications.TryRead(out _));
+        Assert.False(first.TryPublish(notification with { SpaceId = Guid.NewGuid() }));
+        Assert.False(first.TryPublish(notification with { NotificationType = "PARTY_MEMBER_ADDED" }));
+
+        first.Dispose();
+        Assert.False(first.TryPublish(notification));
+    }
+
+    [Fact]
+    public void SubscriptionUpdatesAreOwnedAndReplaceOnlyTheSelectedConnectionsTypes()
+    {
+        UbiServicesNotificationHub hub = new();
+        Guid profileId = Guid.NewGuid();
+        using var first = hub.Subscribe(profileId, ["US_CONNECTION_ESTABLISHED"], []);
+        using var second = hub.Subscribe(profileId, ["US_CONNECTION_ESTABLISHED"], []);
+
+        Assert.False(hub.UpdateNotificationTypes(Guid.NewGuid(), first.ConnectionId, ["UBICONNECT_VISUAL_NOTIFICATION"]));
+        Assert.True(hub.UpdateNotificationTypes(profileId, first.ConnectionId, ["UBICONNECT_VISUAL_NOTIFICATION"]));
+
+        UbiServicesNotification notification = new("UBICONNECT_VISUAL_NOTIFICATION", new JsonObject(), DateTime.UtcNow);
+        hub.Publish([profileId], notification);
+        Assert.Same(notification, Read(first));
+        Assert.False(second.Notifications.TryRead(out _));
+        Assert.False(first.TryPublish(notification with { NotificationType = "US_CONNECTION_ESTABLISHED" }));
+
+        first.Dispose();
+        Assert.False(hub.UpdateNotificationTypes(profileId, first.ConnectionId, []));
+    }
 }

@@ -11,8 +11,10 @@ public class UserDataContext(DbContextOptions<UserDataContext> options) : DbCont
 {
     public DbSet<Profile.Profile> Profiles { get; set; }
     public DbSet<SavedDancerCard> SavedDancerCards { get; set; }
+    public DbSet<PlayerSocialPreferences> PlayerSocialPreferences { get; set; }
     public DbSet<PlatformIdentity> PlatformIdentities { get; set; }
     public DbSet<Friendship> Friendships { get; set; }
+    public DbSet<PlayerBlock> PlayerBlocks { get; set; }
     public DbSet<MapStats> MapScores { get; set; }
     public DbSet<ClassicProfile> ClassicProfiles { get; set; }
     public DbSet<PlayerProgression> PlayerProgressions { get; set; }
@@ -33,6 +35,22 @@ public class UserDataContext(DbContextOptions<UserDataContext> options) : DbCont
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<PlayerBlock>(builder =>
+        {
+            builder.HasKey(value => new { value.ProfileId, value.BlockedProfileId });
+            builder.HasIndex(value => value.BlockedProfileId);
+            builder.HasOne<Profile.Profile>().WithMany().HasForeignKey(value => value.ProfileId)
+                .OnDelete(DeleteBehavior.Cascade);
+            builder.HasOne<Profile.Profile>().WithMany().HasForeignKey(value => value.BlockedProfileId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlayerSocialPreferences>(builder =>
+        {
+            builder.HasKey(value => value.ProfileId);
+            builder.HasOne<Profile.Profile>().WithMany().HasForeignKey(value => value.ProfileId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<SavedDancerCard>(builder =>
         {
             builder.HasKey(card => card.Id);

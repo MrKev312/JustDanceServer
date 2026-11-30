@@ -37,9 +37,20 @@ public static class PartyWireProjection
         {
             PartyId = party.PartyId,
             OwnerProfileId = party.OwnerProfileId,
+            Obj = party.Obj,
             CreatedAt = party.CreatedAt,
             LastModifiedAt = party.LastModifiedAt,
             ExpiresAt = party.ExpiresAt,
-            Revision = party.Revision.ToString()
+            Revision = party.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+    public static PartyMemberResponse ToResponse(PartyMemberSnapshot member)
+        => new()
+        {
+            ProfileId = member.ProfileId,
+            AddedAt = member.CreatedAt,
+            LastModifiedAt = member.LastModifiedAt,
+            Revision = member.Revision,
+            Obj = member.Obj
         };
 }

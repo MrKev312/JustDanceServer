@@ -114,6 +114,10 @@ public class Program
         builder.Services.AddSingleton<IBasicCredentialVerifier, BasicCredentialVerifier>();
         builder.Services.AddSingleton<IUbiServicesNotificationHub, UbiServicesNotificationHub>();
         builder.Services.AddScoped<IFriendService, FriendService>();
+        builder.Services.AddScoped<IBlockService, BlockService>();
+        builder.Services.AddScoped<ISocialNotificationService, SocialNotificationService>();
+        builder.Services.AddSingleton<PresenceService>();
+        builder.Services.AddHostedService<SocialMaintenanceService>();
         builder.Services.AddScoped<IProgressionService, ProgressionService>();
         builder.Services.AddScoped<IPlayerMetadataService, PlayerMetadataService>();
         builder.Services.AddScoped<IJduRecommendationService, JduRecommendationService>();
@@ -215,7 +219,8 @@ public class Program
         app.UseResponseCompression();
         app.UseWebSockets(new WebSocketOptions
         {
-            KeepAliveInterval = TimeSpan.FromSeconds(30)
+            KeepAliveInterval = TimeSpan.FromSeconds(30),
+            KeepAliveTimeout = TimeSpan.FromSeconds(20)
         });
 
         // Configure static file serving with custom content types.

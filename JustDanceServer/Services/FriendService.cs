@@ -26,6 +26,9 @@ public sealed class FriendService(
         List<Friendship> friendships = await dbContext.Friendships.AsNoTracking()
             .Where(friendship =>
                 friendship.FirstProfileId == profileId || friendship.SecondProfileId == profileId)
+            .Where(friendship => !dbContext.PlayerBlocks.Any(block =>
+                (block.ProfileId == friendship.FirstProfileId && block.BlockedProfileId == friendship.SecondProfileId)
+                || (block.ProfileId == friendship.SecondProfileId && block.BlockedProfileId == friendship.FirstProfileId)))
             .OrderBy(friendship => friendship.CreatedAt)
             .ToListAsync();
 
@@ -87,7 +90,8 @@ public sealed class FriendService(
         }
 
         if (changed)
-            PublishRelationshipUpdate(profileId, friendProfileId);
+            PublishRelationshipUpdate(friendship);
+
         return true;
     }
 
@@ -109,7 +113,8 @@ public sealed class FriendService(
         friendship.UpdatedAt = DateTime.UtcNow;
 
         await dbContext.SaveChangesAsync();
-        PublishRelationshipUpdate(profileId, friendProfileId);
+        PublishRelationshipUpdate(friendship);
+
         return true;
     }
 
@@ -124,7 +129,10 @@ public sealed class FriendService(
         {
             dbContext.Friendships.Remove(friendship);
             await dbContext.SaveChangesAsync();
-            PublishRelationshipUpdate(profileId, friendProfileId);
+
+            DateTime modifiedAt = DateTime.UtcNow;
+            PublishRelationshipUpdate(profileId, friendProfileId, "NoRelationship", modifiedAt);
+            PublishRelationshipUpdate(friendProfileId, profileId, "NoRelationship", modifiedAt);
         }
 
         return true;
@@ -133,6 +141,11 @@ public sealed class FriendService(
     private async ValueTask<bool> ValidatePairAsync(Guid profileId, Guid friendProfileId)
     {
         if (profileId == Guid.Empty || friendProfileId == Guid.Empty || profileId == friendProfileId)
+            return false;
+
+        if (await dbContext.PlayerBlocks.AnyAsync(block =>
+            (block.ProfileId == profileId && block.BlockedProfileId == friendProfileId)
+            || (block.ProfileId == friendProfileId && block.BlockedProfileId == profileId)))
             return false;
 
         return await dbContext.Profiles.CountAsync(profile =>
@@ -157,11 +170,24 @@ public sealed class FriendService(
             : "PendingReceivedInvite";
     }
 
-    private void PublishRelationshipUpdate(Guid profileId, Guid friendProfileId)
+    private void PublishRelationshipUpdate(Friendship friendship)
+    {
+        PublishRelationshipUpdate(friendship.FirstProfileId, friendship.SecondProfileId,
+            GetWireState(friendship, friendship.FirstProfileId), friendship.UpdatedAt);
+        PublishRelationshipUpdate(friendship.SecondProfileId, friendship.FirstProfileId,
+            GetWireState(friendship, friendship.SecondProfileId), friendship.UpdatedAt);
+    }
+
+    private void PublishRelationshipUpdate(Guid recipient, Guid otherProfileId, string state, DateTime modifiedAt)
         => notifications.Publish(
-            [profileId, friendProfileId],
+            [recipient],
             new UbiServicesNotification(
                 "FRIENDS_RELATIONSHIP_UPDATE",
-                new JsonObject(),
-                DateTime.UtcNow));
+                new JsonObject
+                {
+                    ["fromProfileId"] = otherProfileId,
+                    ["state"] = state,
+                    ["lastModified"] = modifiedAt
+                },
+                modifiedAt));
 }

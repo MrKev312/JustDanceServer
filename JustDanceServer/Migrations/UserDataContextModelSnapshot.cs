@@ -294,6 +294,24 @@ namespace JustDanceServer.Migrations
                     b.ToTable("PlatformIdentities");
                 });
 
+            modelBuilder.Entity("JustDanceServer.JustDanceClasses.Database.Profile.PlayerBlock", b =>
+                {
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("BlockedProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ProfileId", "BlockedProfileId");
+
+                    b.HasIndex("BlockedProfileId");
+
+                    b.ToTable("PlayerBlocks");
+                });
+
             modelBuilder.Entity("JustDanceServer.JustDanceClasses.Database.Profile.PlayerGachaState", b =>
                 {
                     b.Property<Guid>("ProfileId")
@@ -516,6 +534,19 @@ namespace JustDanceServer.Migrations
                     b.ToTable("PlayerQuestProgress");
                 });
 
+            modelBuilder.Entity("JustDanceServer.JustDanceClasses.Database.Profile.PlayerSocialPreferences", b =>
+                {
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("CrossPlayEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ProfileId");
+
+                    b.ToTable("PlayerSocialPreferences");
+                });
+
             modelBuilder.Entity("JustDanceServer.JustDanceClasses.Database.Profile.PlayerUnlock", b =>
                 {
                     b.Property<Guid>("ProfileId")
@@ -690,6 +721,21 @@ namespace JustDanceServer.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("JustDanceServer.JustDanceClasses.Database.Profile.PlayerBlock", b =>
+                {
+                    b.HasOne("JustDanceServer.JustDanceClasses.Database.Profile.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("BlockedProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("JustDanceServer.JustDanceClasses.Database.Profile.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("JustDanceServer.JustDanceClasses.Database.Profile.PlayerGachaState", b =>
                 {
                     b.HasOne("JustDanceServer.JustDanceClasses.Database.Profile.Profile", null)
@@ -745,6 +791,15 @@ namespace JustDanceServer.Migrations
                 });
 
             modelBuilder.Entity("JustDanceServer.JustDanceClasses.Database.Profile.PlayerQuestProgress", b =>
+                {
+                    b.HasOne("JustDanceServer.JustDanceClasses.Database.Profile.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JustDanceServer.JustDanceClasses.Database.Profile.PlayerSocialPreferences", b =>
                 {
                     b.HasOne("JustDanceServer.JustDanceClasses.Database.Profile.Profile", null)
                         .WithMany()

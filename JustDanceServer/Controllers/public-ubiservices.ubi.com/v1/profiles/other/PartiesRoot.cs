@@ -25,4 +25,15 @@ public sealed class PartiesRoot(IPartyService partyService, ISessionManager sess
                 : [PartyWireProjection.ToResponse(party)]
         });
     }
+
+    [HttpGet("invitations")]
+    public IActionResult GetInvitations(Guid profileId)
+    {
+        if (!RequestSessionResolver.TryResolve(Request, sessionManager, out Session? session))
+            return Unauthorized();
+        if (session.PlayerId != profileId)
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        return Ok(new { invitations = partyService.GetInvitations(profileId) });
+    }
 }

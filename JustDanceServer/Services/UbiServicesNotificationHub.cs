@@ -8,7 +8,9 @@ public sealed record UbiServicesNotification(
     string NotificationType,
     JsonNode Content,
     DateTime DatePosted,
-    Guid? SpaceId = null);
+    Guid? SpaceId = null,
+    Guid? SourceProfileId = null,
+    Guid? SourceApplicationId = null);
 
 public interface IUbiServicesNotificationHub
 {
@@ -18,22 +20,34 @@ public interface IUbiServicesNotificationHub
         IEnumerable<Guid> spaceIds);
 
     void Publish(IEnumerable<Guid> profileIds, UbiServicesNotification notification);
+
+    bool UpdateNotificationTypes(Guid profileId, Guid connectionId, IEnumerable<string> notificationTypes);
 }
 
 public sealed class UbiServicesNotificationSubscription : IDisposable
 {
     private readonly Action dispose;
+    private readonly Func<UbiServicesNotification, bool> tryPublish;
     private int isDisposed;
 
     internal UbiServicesNotificationSubscription(
+        Guid connectionId,
         ChannelReader<UbiServicesNotification> notifications,
+        Func<UbiServicesNotification, bool> tryPublish,
         Action dispose)
     {
+        ConnectionId = connectionId;
         Notifications = notifications;
+        this.tryPublish = tryPublish;
         this.dispose = dispose;
     }
 
+    public Guid ConnectionId { get; }
     public ChannelReader<UbiServicesNotification> Notifications { get; }
+
+    // Connection-local notifications must not fan out to the profile's other sockets.
+    public bool TryPublish(UbiServicesNotification notification)
+        => Volatile.Read(ref isDisposed) == 0 && tryPublish(notification);
 
     public void Dispose()
     {
@@ -75,7 +89,9 @@ public sealed class UbiServicesNotificationHub : IUbiServicesNotificationHub
         }
 
         return new UbiServicesNotificationSubscription(
+            subscriptionId,
             channel.Reader,
+            subscriber.TryPublish,
             () => Unsubscribe(profileId, subscriptionId, subscriber));
     }
 
@@ -88,10 +104,21 @@ public sealed class UbiServicesNotificationHub : IUbiServicesNotificationHub
 
             foreach (Subscriber subscriber in subscribers.Values)
             {
-                if (subscriber.Accepts(notification))
-                    subscriber.Channel.Writer.TryWrite(notification);
+                subscriber.TryPublish(notification);
             }
         }
+    }
+
+    public bool UpdateNotificationTypes(Guid profileId, Guid connectionId, IEnumerable<string> notificationTypes)
+    {
+        if (!subscribersByProfile.TryGetValue(profileId, out ConcurrentDictionary<Guid, Subscriber>? subscribers)
+            || !subscribers.TryGetValue(connectionId, out Subscriber? subscriber))
+        {
+            return false;
+        }
+
+        subscriber.SetNotificationTypes(notificationTypes);
+        return true;
     }
 
     private void Unsubscribe(Guid profileId, Guid subscriptionId, Subscriber subscriber)
@@ -111,16 +138,26 @@ public sealed class UbiServicesNotificationHub : IUbiServicesNotificationHub
         }
     }
 
-    private sealed record Subscriber(
-        Channel<UbiServicesNotification> Channel,
-        IReadOnlySet<string> NotificationTypes,
-        IReadOnlySet<Guid> SpaceIds)
+    private sealed class Subscriber(
+        Channel<UbiServicesNotification> channel,
+        IReadOnlySet<string> initialNotificationTypes,
+        IReadOnlySet<Guid> spaceIds)
     {
-        public bool Accepts(UbiServicesNotification notification)
-            => (NotificationTypes.Count == 0
-                    || NotificationTypes.Contains(notification.NotificationType))
+        private IReadOnlySet<string> notificationTypes = initialNotificationTypes;
+
+        public Channel<UbiServicesNotification> Channel { get; } = channel;
+
+        public void SetNotificationTypes(IEnumerable<string> types)
+            => Volatile.Write(ref notificationTypes, new HashSet<string>(types, StringComparer.OrdinalIgnoreCase));
+
+        public bool TryPublish(UbiServicesNotification notification)
+        {
+            IReadOnlySet<string> types = Volatile.Read(ref notificationTypes);
+            return (types.Count == 0 || types.Contains(notification.NotificationType))
                 && (notification.SpaceId is not Guid spaceId
-                    || SpaceIds.Count == 0
-                    || SpaceIds.Contains(spaceId));
+                    || spaceIds.Count == 0
+                    || spaceIds.Contains(spaceId))
+                && Channel.Writer.TryWrite(notification);
+        }
     }
 }

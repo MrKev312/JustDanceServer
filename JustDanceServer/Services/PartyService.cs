@@ -10,7 +10,10 @@ public sealed record PartyMemberSnapshot(
     Guid ProfileId,
     DateTime CreatedAt,
     DateTime LastModifiedAt,
-    long Revision);
+    long Revision)
+{
+    public JsonObject Obj { get; init; } = new();
+}
 
 public sealed record PartyInvitationSnapshot(
     Guid ProfileId,
@@ -26,7 +29,14 @@ public sealed record PartySnapshot(
     DateTime ExpiresAt,
     long Revision,
     IReadOnlyList<PartyMemberSnapshot> Members,
-    IReadOnlyList<PartyInvitationSnapshot> Invitations);
+    IReadOnlyList<PartyInvitationSnapshot> Invitations)
+{
+    public JsonObject Obj { get; init; } = new();
+}
+
+public enum PartyMutationResult { Success, NotFound, Forbidden, Conflict, Full }
+
+public sealed record ReceivedPartyInvitation(Guid PartyId, Guid InviterProfileId, Guid InviteeProfileId, DateTime ExpiresAt);
 
 public sealed record PartyAccessToken(string Value, DateTime CreatedAt, DateTime ExpiresAt);
 
@@ -43,10 +53,16 @@ public interface IPartyService
     void HandleDisconnect(Guid profileId);
     bool Invite(Guid partyId, Guid ownerProfileId, Guid profileId);
     bool RemoveInvitation(Guid partyId, Guid actorProfileId, Guid profileId);
+    IReadOnlyList<ReceivedPartyInvitation> GetInvitations(Guid profileId);
+    PartyMutationResult AcceptInvitation(Guid partyId, Guid profileId);
+    PartyMutationResult Update(Guid partyId, Guid actor, Guid owner, string revision, JsonObject? metadata);
+    PartyMutationResult UpdateMember(Guid partyId, Guid actor, Guid member, long revision, JsonObject metadata);
+    bool Delete(Guid partyId, Guid actor);
 }
 
-public sealed class PartyService(IUbiServicesNotificationHub notifications) : IPartyService
+public sealed class PartyService(IUbiServicesNotificationHub notifications, TimeProvider? timeProvider = null) : IPartyService
 {
+    public const int MaximumMembers = 6;
     private static readonly TimeSpan DefaultLifetime = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan InvitationLifetime = TimeSpan.FromMinutes(30);
@@ -54,6 +70,10 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
     private readonly Lock stateLock = new();
     private readonly Dictionary<Guid, PartyState> parties = [];
     private readonly Dictionary<Guid, Guid> partyByProfile = [];
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
     public PartySnapshot Create(Guid ownerProfileId)
     {
         if (ownerProfileId == Guid.Empty)
@@ -65,7 +85,7 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
             if (GetByProfileIdLocked(ownerProfileId) is PartySnapshot existing)
                 return existing;
 
-            DateTime now = DateTime.UtcNow;
+            DateTime now = Now;
             PartyState state = new()
             {
                 PartyId = Guid.NewGuid(),
@@ -115,7 +135,7 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
                 || state.OwnerProfileId != ownerProfileId)
                 return null;
 
-            DateTime now = DateTime.UtcNow;
+            DateTime now = Now;
             string rawToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
             state.AccessTokens[HashToken(rawToken)] = new PartyTokenState(
                 intendedProfileId,
@@ -133,15 +153,17 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
             if (profileId == Guid.Empty
                 || partyByProfile.ContainsKey(profileId)
                 || !parties.TryGetValue(partyId, out PartyState? state)
-                || !state.AccessTokens.Remove(HashToken(accessToken), out PartyTokenState? token)
-                || token.ExpiresAt <= DateTime.UtcNow
+                || state.Members.Count >= MaximumMembers
+                || !state.AccessTokens.TryGetValue(HashToken(accessToken), out PartyTokenState? token)
+                || token.ExpiresAt <= Now
                 || (token.IntendedProfileId is Guid intended && intended != profileId))
                 return false;
 
-            DateTime now = DateTime.UtcNow;
+            state.AccessTokens.Remove(HashToken(accessToken));
+            DateTime now = Now;
             state.Invitations.Remove(profileId);
             TouchLocked(state, now);
-            state.Members.Add(profileId, new PartyMemberState(now, now, state.Revision));
+            state.Members.Add(profileId, new PartyMemberState(now, now, 1));
             partyByProfile[profileId] = partyId;
             PublishMemberAdded(state, profileId, now);
             return true;
@@ -159,7 +181,14 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
                 return false;
 
             Guid[] recipients = [.. state.Members.Keys];
+            foreach (Guid invitee in state.Invitations.Where(pair => pair.Value.InvitedByProfileId == profileId).Select(pair => pair.Key).ToArray())
+            {
+                state.Invitations.Remove(invitee);
+                PublishInvitationRemoved(state, invitee, Now, false);
+            }
+
             state.Members.Remove(profileId);
+            state.AutoRemoveProfiles.Remove(profileId);
             partyByProfile.Remove(profileId);
             if (state.Members.Count == 0)
             {
@@ -170,7 +199,9 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
             bool ownerChanged = state.OwnerProfileId == profileId;
             if (state.OwnerProfileId == profileId)
                 state.OwnerProfileId = state.Members.Keys.First();
-            DateTime now = DateTime.UtcNow;
+            if (ownerChanged)
+                state.AccessTokens.Clear();
+            DateTime now = Now;
             TouchLocked(state, now);
             PublishMemberRemoved(state, profileId, actorProfileId, now, recipients);
             if (ownerChanged)
@@ -195,7 +226,7 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
                 return false;
             }
 
-            DateTime now = DateTime.UtcNow;
+            DateTime now = Now;
             state.ExpiresAt = now.Add(duration > TimeSpan.Zero ? duration : DefaultLifetime);
             TouchLocked(state, now);
             PublishExpiryRenewed(state);
@@ -217,7 +248,6 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
                 state.AutoRemoveProfiles.Add(profileId);
             else
                 state.AutoRemoveProfiles.Remove(profileId);
-            TouchLocked(state, DateTime.UtcNow);
             return true;
         }
     }
@@ -244,11 +274,16 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
             CleanupExpiredLocked();
             if (profileId == Guid.Empty
                 || !parties.TryGetValue(partyId, out PartyState? state)
-                || state.OwnerProfileId != ownerProfileId
+                || !state.Members.ContainsKey(ownerProfileId)
                 || state.Members.ContainsKey(profileId))
                 return false;
 
-            DateTime now = DateTime.UtcNow;
+            if (state.Invitations.ContainsKey(profileId))
+                return true;
+            if (state.Members.Count + state.Invitations.Count >= MaximumMembers)
+                return false;
+
+            DateTime now = Now;
             state.Invitations[profileId] = new PartyInvitationState(
                 ownerProfileId,
                 now,
@@ -265,11 +300,12 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
         {
             CleanupExpiredLocked();
             if (!parties.TryGetValue(partyId, out PartyState? state)
-                || (state.OwnerProfileId != actorProfileId && profileId != actorProfileId)
+                || !state.Invitations.TryGetValue(profileId, out PartyInvitationState? invitation)
+                || (state.OwnerProfileId != actorProfileId && profileId != actorProfileId && invitation.InvitedByProfileId != actorProfileId)
                 || !state.Invitations.Remove(profileId))
                 return false;
 
-            DateTime now = DateTime.UtcNow;
+            DateTime now = Now;
             TouchLocked(state, now);
             PublishInvitationRemoved(
                 state,
@@ -280,15 +316,128 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
         }
     }
 
+    public IReadOnlyList<ReceivedPartyInvitation> GetInvitations(Guid profileId)
+    {
+        lock (stateLock)
+        {
+            CleanupExpiredLocked();
+            return [.. parties.Values.Where(party => party.Invitations.ContainsKey(profileId))
+                .Select(party => new ReceivedPartyInvitation(party.PartyId,
+                    party.Invitations[profileId].InvitedByProfileId, profileId, party.Invitations[profileId].ExpiresAt))];
+        }
+    }
+
+    public PartyMutationResult AcceptInvitation(Guid partyId, Guid profileId)
+    {
+        lock (stateLock)
+        {
+            CleanupExpiredLocked();
+            if (!parties.TryGetValue(partyId, out PartyState? state))
+                return PartyMutationResult.NotFound;
+            if (state.Members.ContainsKey(profileId))
+                return PartyMutationResult.Success;
+            if (!state.Invitations.ContainsKey(profileId))
+                return PartyMutationResult.Forbidden;
+            if (state.Members.Count >= MaximumMembers)
+                return PartyMutationResult.Full;
+
+            // Every game client starts in a solo party. Move only the invitee,
+            // atomically, after validating the invitation and destination capacity.
+            if (partyByProfile.TryGetValue(profileId, out Guid previousId))
+                Leave(previousId, profileId, profileId);
+
+            DateTime now = Now;
+            state.Invitations.Remove(profileId);
+            TouchLocked(state, now);
+            state.Members.Add(profileId, new PartyMemberState(now, now, 1));
+            partyByProfile[profileId] = partyId;
+            JsonObject content = CreatePartyIdentity(state);
+            content["inviteeProfileId"] = profileId;
+            content["acceptedAt"] = now;
+            Publish(state, "PARTY_INVITATION_ACCEPTED", content, state.Members.Keys);
+            PublishMemberAdded(state, profileId, now);
+            return PartyMutationResult.Success;
+        }
+    }
+
+    public PartyMutationResult Update(Guid partyId, Guid actor, Guid owner, string revision, JsonObject? metadata)
+    {
+        lock (stateLock)
+        {
+            CleanupExpiredLocked();
+            if (!parties.TryGetValue(partyId, out PartyState? state))
+                return PartyMutationResult.NotFound;
+            if (state.OwnerProfileId != actor || !state.Members.ContainsKey(owner))
+                return PartyMutationResult.Forbidden;
+            if (state.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != revision)
+                return PartyMutationResult.Conflict;
+
+            if (state.OwnerProfileId != owner)
+                state.AccessTokens.Clear();
+            state.OwnerProfileId = owner;
+            if (metadata is not null)
+                state.Obj = (JsonObject)metadata.DeepClone();
+            TouchLocked(state, Now);
+            PublishPartyUpdated(state, state.Members.Keys);
+            return PartyMutationResult.Success;
+        }
+    }
+
+    public PartyMutationResult UpdateMember(Guid partyId, Guid actor, Guid member, long revision, JsonObject metadata)
+    {
+        lock (stateLock)
+        {
+            CleanupExpiredLocked();
+            if (!parties.TryGetValue(partyId, out PartyState? state) || !state.Members.TryGetValue(member, out PartyMemberState? current))
+                return PartyMutationResult.NotFound;
+            if (actor != member)
+                return PartyMutationResult.Forbidden;
+            if (current.Revision != revision)
+                return PartyMutationResult.Conflict;
+
+            DateTime now = Now;
+            state.Members[member] = current with
+            {
+                LastModifiedAt = now,
+                Revision = current.Revision + 1,
+                Obj = (JsonObject)metadata.DeepClone()
+            };
+            TouchLocked(state, now);
+            JsonObject content = CreatePartyIdentity(state);
+            content["profileId"] = member;
+            content["lastModifiedAt"] = now;
+            Publish(state, "PARTY_MEMBER_UPDATED", content, state.Members.Keys);
+            return PartyMutationResult.Success;
+        }
+    }
+
+    public bool Delete(Guid partyId, Guid actor)
+    {
+        lock (stateLock)
+        {
+            CleanupExpiredLocked();
+            if (!parties.TryGetValue(partyId, out PartyState? state) || state.OwnerProfileId != actor)
+                return false;
+            RemovePartyLocked(state, [.. state.Members.Keys]);
+            return true;
+        }
+    }
+
     private PartySnapshot? GetByProfileIdLocked(Guid profileId)
         => partyByProfile.TryGetValue(profileId, out Guid partyId)
             && parties.TryGetValue(partyId, out PartyState? state)
                 ? ToSnapshot(state)
                 : null;
 
+    public void PruneExpired()
+    {
+        lock (stateLock)
+            CleanupExpiredLocked();
+    }
+
     private void CleanupExpiredLocked()
     {
-        DateTime now = DateTime.UtcNow;
+        DateTime now = Now;
         foreach (PartyState state in parties.Values.Where(value => value.ExpiresAt <= now).ToArray())
             RemovePartyLocked(state, [.. state.Members.Keys]);
         foreach (PartyState state in parties.Values)
@@ -298,8 +447,10 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
                 .Select(value => value.Key)
                 .ToArray())
             {
+                PartyInvitationState invitation = state.Invitations[profileId];
                 state.Invitations.Remove(profileId);
-                PublishInvitationExpired(state, profileId, now);
+                TouchLocked(state, now);
+                PublishInvitationExpired(state, profileId, invitation.InvitedByProfileId, invitation.ExpiresAt);
             }
 
             foreach (string token in state.AccessTokens
@@ -312,6 +463,8 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
 
     private void RemovePartyLocked(PartyState state, IReadOnlyCollection<Guid> recipients)
     {
+        foreach (Guid invitee in state.Invitations.Keys)
+            PublishInvitationRemoved(state, invitee, Now, false);
         parties.Remove(state.PartyId);
         foreach (Guid profileId in state.Members.Keys)
             partyByProfile.Remove(profileId);
@@ -405,11 +558,12 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
     private void PublishInvitationExpired(
         PartyState state,
         Guid inviteeProfileId,
+        Guid inviterProfileId,
         DateTime expiredAt)
     {
         JsonObject content = CreatePartyIdentity(state);
         content["inviteeProfileId"] = inviteeProfileId;
-        content["inviterProfileId"] = state.OwnerProfileId;
+        content["inviterProfileId"] = inviterProfileId;
         content["expiresAt"] = expiredAt;
         content["expiredAt"] = expiredAt;
         Publish(
@@ -433,7 +587,7 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
                     ["spaceId"] = JdNextConstants.GameSpaceId,
                     ["content"] = content
                 },
-                DateTime.UtcNow,
+                Now,
                 JdNextConstants.GameSpaceId));
 
     private static JsonObject CreatePartyIdentity(PartyState state)
@@ -455,12 +609,13 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
                 value.Key,
                 value.Value.CreatedAt,
                 value.Value.LastModifiedAt,
-                value.Value.Revision))],
+                value.Value.Revision) { Obj = (JsonObject)value.Value.Obj.DeepClone() })],
             [.. state.Invitations.Select(value => new PartyInvitationSnapshot(
                 value.Key,
                 value.Value.InvitedByProfileId,
                 value.Value.CreatedAt,
-                value.Value.ExpiresAt))]);
+                value.Value.ExpiresAt))])
+        { Obj = (JsonObject)state.Obj.DeepClone() };
 
     private static string HashToken(string token)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token ?? string.Empty)));
@@ -477,9 +632,13 @@ public sealed class PartyService(IUbiServicesNotificationHub notifications) : IP
         public Dictionary<Guid, PartyInvitationState> Invitations { get; } = [];
         public Dictionary<string, PartyTokenState> AccessTokens { get; } = [];
         public HashSet<Guid> AutoRemoveProfiles { get; } = [];
+        public JsonObject Obj { get; set; } = new();
     }
 
-    private sealed record PartyMemberState(DateTime CreatedAt, DateTime LastModifiedAt, long Revision);
+    private sealed record PartyMemberState(DateTime CreatedAt, DateTime LastModifiedAt, long Revision)
+    {
+        public JsonObject Obj { get; init; } = new();
+    }
     private sealed record PartyInvitationState(
         Guid InvitedByProfileId,
         DateTime CreatedAt,

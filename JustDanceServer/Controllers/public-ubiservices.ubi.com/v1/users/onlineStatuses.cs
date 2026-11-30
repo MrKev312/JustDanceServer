@@ -1,3 +1,4 @@
+using JustDanceServer.Controllers.public_ubiservices.ubi.com.v1.profiles.other;
 using JustDanceServer.Services;
 
 using Microsoft.AspNetCore.Mvc;
@@ -5,42 +6,52 @@ using Microsoft.AspNetCore.Mvc;
 namespace JustDanceServer.Controllers.public_ubiservices.ubi.com.v1.users;
 
 [ApiController]
-[Route("v1/users/onlineStatuses")]
-public sealed class OnlineStatuses(ISessionManager sessionManager) : ControllerBase
+[Route("v1/users")]
+public sealed class OnlineStatuses(ISessionManager sessions, PresenceService presence, ISocialNotificationService social) : ControllerBase
 {
-    [HttpGet(Name = "GetOnlineStatuses")]
-    public IActionResult GetOnlineStatuses()
+    [HttpGet("onlineStatuses", Name = "GetOnlineStatuses")]
+    public async Task<IActionResult> GetOnlineStatuses([FromQuery] string? userIds)
     {
-        Guid[] userIds = [.. Request.Query["userIds"].ToString()
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(value => Guid.TryParse(value, out Guid id) ? id : Guid.Empty)
-            .Where(id => id != Guid.Empty)
-            .Distinct()];
-        if (userIds.Length == 0)
-            return BadRequest(new { message = "Missing or invalid userIds" });
+        if (!RequestSessionResolver.TryResolve(Request, sessions, out Session? session))
+            return Unauthorized();
+        if (!ConnectionsController.TryParseIds(userIds, out HashSet<Guid> ids) || ids.Count > 100)
+            return BadRequest();
 
-        DateTime now = DateTime.UtcNow;
+        if (ids.Count == 0)
+            ids.Add(session.PlayerId);
+        HashSet<Guid> visible = await social.GetVisibleProfilesAsync(session.PlayerId);
         return Ok(new
         {
-            onlineStatuses = userIds.Select(userId =>
-            {
-                Session[] sessions = [.. sessionManager.GetSessionsByPlayerId(userId)
-                    .Where(session => session.ExpiresAt > now)];
-                return new
-                {
-                    connections = sessions.Select(session => new
-                    {
-                        applicationId = session.UbiAppId,
-                        connectionProfileId = userId,
-                        createdAt = session.CreatedAt,
-                        lastModifiedAt = session.LastRefreshedAt,
-                        stagingSpaceId = string.Empty
-                    }),
-                    manuallySet = false,
-                    onlineStatus = sessions.Length > 0 ? "online" : "offline",
-                    userId
-                };
-            })
+            onlineStatuses = ids.Select(id => visible.Contains(id)
+                ? presence.GetStatus(id) : new PlayerOnlineStatus(id, "offline", false, []))
         });
     }
+
+    [HttpGet("me/onlineStatuses")]
+    public IActionResult GetOwnStatus()
+        => RequestSessionResolver.TryResolve(Request, sessions, out Session? session)
+            ? Ok(presence.GetStatus(session.PlayerId)) : Unauthorized();
+
+    [HttpPut("me/onlineStatuses")]
+    public IActionResult SetStatus([FromBody] ManualOnlineStatusRequest request)
+    {
+        if (!RequestSessionResolver.TryResolve(Request, sessions, out Session? session))
+            return Unauthorized();
+        if (request.OnlineStatus is null || !presence.SetManualStatus(session.PlayerId, request.OnlineStatus))
+            return BadRequest();
+
+        return Ok(presence.GetStatus(session.PlayerId));
+    }
+
+    [HttpDelete("me/onlineStatuses/manualStatus")]
+    public IActionResult ClearStatus()
+    {
+        if (!RequestSessionResolver.TryResolve(Request, sessions, out Session? session))
+            return Unauthorized();
+
+        presence.SetManualStatus(session.PlayerId, null);
+        return Ok(presence.GetStatus(session.PlayerId));
+    }
 }
+
+public sealed record ManualOnlineStatusRequest(string? OnlineStatus);

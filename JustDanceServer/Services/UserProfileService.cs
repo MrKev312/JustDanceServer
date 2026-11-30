@@ -12,7 +12,8 @@ public sealed class UserProfileService(
     UserDataContext dbContext,
     ILogger<UserProfileService> logger,
     IBundleService? bundleService = null,
-    IProgressionService? progressionService = null) : IUserProfileService
+    IProgressionService? progressionService = null,
+    ISocialNotificationService? social = null) : IUserProfileService
 {
     public async ValueTask<Profile?> GetProfileByIdAsync(Guid id)
     {
@@ -125,6 +126,7 @@ public sealed class UserProfileService(
                 return false;
 
             // The caller may supply cosmetics, never a replacement database identity.
+            string previousCosmetics = JsonSerializer.Serialize(stored.Dancercard);
             stored.Dancercard.CopyCosmeticsFrom(profile.Dancercard);
             profile.Dancercard.Id = stored.Dancercard.Id;
             SavedDancerCard? primary = await dbContext.SavedDancerCards
@@ -136,6 +138,8 @@ public sealed class UserProfileService(
             }
 
             await dbContext.SaveChangesAsync();
+            if (social is not null && previousCosmetics != JsonSerializer.Serialize(stored.Dancercard))
+                await social.DancerCardChangedAsync(profile.Id);
             return true;
         }
         catch (Exception exception)
